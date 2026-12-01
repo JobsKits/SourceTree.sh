@@ -895,7 +895,7 @@ resolve_script_path() {
     "$SCRIPT_INVOKED_PATH" \
     "${PWD}/${script_source}" \
     "${PWD}/${SCRIPT_INVOKED_PATH}" \
-    "${HOME}/JobsCommand@SourceTree/SourceTree@MacOS/${script_name}/${script_name}" \
+    "${HOME}/SourceTree.command/SourceTree@MacOS/${script_name}/${script_name}" \
     "${HOME}/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/${script_name}/${script_name}"; do
     [[ -n "$candidate" && "${candidate:t}" == "$script_name" && -f "$candidate" ]] || continue
     if (cd "${candidate:h}" 2>/dev/null && printf "%s/%s\n" "$(pwd -P)" "${candidate:t}"); then
@@ -1785,11 +1785,11 @@ jobs_fzf_ensure() {
     (( delay < 30 )) && delay=$(( delay * 2 > 30 ? 30 : delay * 2 ))
   done
 }
-# 单选默认取消，操作行与业务数据分开；返回、取消和失败分别传播。
+# 地址单选用按键取消；返回、取消和失败分别传播。
 jobs_fzf_pick() {
   local title="$1" level="${2:-root}" selected="" result=0 record="" key="" choice="" index=0 header=""
   shift 2
-  local -a choices=("$@") menu=($'C\t× 取消本轮')
+  local -a choices=("$@") menu=()
   JOBS_FZF_SELECTED=""
   JOBS_FZF_QUERY="${JOBS_FZF_INITIAL_QUERY:-}"
   (( ${#choices[@]} )) || return 1
@@ -1826,7 +1826,7 @@ jobs_fzf_pick() {
   fi
   (( result == 0 )) || { (( result == 1 || result == 130 )) && return 130; return "$result"; }
   key="${record%%$'\t'*}"
-  [[ -n "$record" && "$key" != C ]] || return 130
+  [[ -n "$record" ]] || return 130
   [[ "$key" != B ]] || return 20
   [[ "$key" == D<-> ]] || { jobs_fzf_note '✖ 选择器返回无效操作标记。'; return 1; }
   index="${key#D}"

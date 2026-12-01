@@ -2652,7 +2652,7 @@ is_sourcetree_runtime() {
 resolve_script_path() {
   local script_name="${SCRIPT_SOURCE:t}" candidate=""
   for candidate in "$SCRIPT_SOURCE" "$PWD/$SCRIPT_SOURCE" \
-    "$HOME/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name" \
+    "$HOME/SourceTree.command/SourceTree@MacOS/$script_name/$script_name" \
     "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"; do
     [[ -f "$candidate" ]] || continue
     SCRIPT_PATH="${candidate:A}"

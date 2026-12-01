@@ -1,8 +1,8 @@
 #!/bin/zsh
 # 脚本自述：
 # - 脚本名称：【MacOS】安装SourceTree自定义菜单.command
-# - 核心用途：先把 JobsCommand@SourceTree 库发送到目标目录，再维护 Sourcetree 自定义菜单 actions.plist。
-# - 影响范围：可能替换目标目录下的 JobsCommand@SourceTree；选择同步方向时可能覆盖 Sourcetree 当前用户 actions.plist。
+# - 核心用途：先释放 Sourcetree 运行库，再维护自定义菜单 actions.plist。
+# - 影响范围：可能备份并替换目标运行库；选择同步方向时可能覆盖 Sourcetree 当前用户 actions.plist。
 # - 运行提示：运行后会先打印内置自述；脚本包缺少 actions.plist 时会从 Sourcetree 默认路径自动回收。
 
 # >>> Jobs terminal style protection v1 >>>
@@ -1363,7 +1363,7 @@ SCRIPT_PATH="${0:A}"
 SCRIPT_DIR="${SCRIPT_PATH:h}"
 SCRIPT_BASENAME="${SCRIPT_PATH:t:r}"
 SOURCE_PACKAGE_ROOT="${SCRIPT_DIR:h:h}"
-SOURCE_PACKAGE_NAME="${SOURCE_PACKAGE_ROOT:t}"
+RUNTIME_PACKAGE_NAME="SourceTree.command"
 INSTALL_DIR_NAME="${SCRIPT_DIR:t}"
 LOG_DIR="${TMPDIR:-/tmp}"
 LOG_DIR="${LOG_DIR%/}"
@@ -1372,11 +1372,12 @@ LOG_FILE="${LOG_DIR}/${SCRIPT_BASENAME}.log"
 TARGET_SOURCETREE_DIR="${HOME}/Library/Application Support/SourceTree"
 TARGET_ACTIONS_PLIST="${TARGET_SOURCETREE_DIR}/actions.plist"
 LOCAL_ACTIONS_PLIST="${SCRIPT_DIR}/actions.plist"
-HOME_PACKAGE_ROOT="${HOME}/${SOURCE_PACKAGE_NAME}"
+HOME_PACKAGE_ROOT="${HOME}/${RUNTIME_PACKAGE_NAME}"
+LEGACY_HOME_PACKAGE_ROOT="${HOME}/JobsCommand@SourceTree"
+BACKUP_PACKAGE_ROOT="${HOME}/Documents/GitHub/JobsGenesis/JobsCommand@SourceTree"
 DEPLOYED_PACKAGE_ROOT=""
 DEPLOY_TARGET_PACKAGE=""
 DEPLOY_STAGING_DIR=""
-PRESERVED_EXISTING_PACKAGE=0
 SOURCETREE_APP_NAME="Sourcetree"
 SOURCETREE_PROCESS_NAME="Sourcetree"
 ACTION_SYNC_PACKAGE_TO_SOURCETREE="将脚本包 actions.plist 同步到 Sourcetree 当前用户配置"
@@ -1495,10 +1496,9 @@ show_script_intro_and_wait() {
   print -r -- "============================== 脚本内置自述 ==============================" | jobs_intro_style title
   print -r -- "脚本名称：${SCRIPT_BASENAME}.command" | jobs_intro_style title
   print -r -- "脚本路径：${SCRIPT_PATH}" | jobs_intro_style body
-  print -r -- "第一阶段：发送 ${SOURCE_PACKAGE_NAME} 库到目标目录，默认目标父目录为当前用户家目录。" | jobs_intro_style body
+  print -r -- "第一阶段：释放脚本库到运行目录。" | jobs_intro_style body
   print -r -- "第二阶段：脚本包有 actions.plist 时通过 fzf 选择同步方向；没有时从 Sourcetree 默认路径自动回收。" | jobs_intro_style body
-  print -r -- "影响范围：可能替换目标 ${SOURCE_PACKAGE_NAME} 目录；安装菜单时正常退出并重开 Sourcetree，合并 actions.plist。" | jobs_intro_style body
-  print -r -- "安全策略：目标库已存在时直接回车保留并继续；输入全大写 YES（区分大小写）才会备份替换；actions.plist 覆盖前自动备份。" | jobs_intro_style body | jobs_prompt_filter
+  print -r -- "影响范围：经确认可备份替换目标库；安装菜单时正常重开 Sourcetree，备份并合并 actions.plist。" | jobs_intro_style body
   print -r -- "选择器：仅进入列表且 fzf 缺失或损坏时，经本次确认用 Homebrew 补齐；新装 Homebrew 选择系统或用户目录，并仅写自身 shellenv 配置块。" | jobs_intro_style body
   print -r -- "日志文件：${LOG_FILE}" | jobs_intro_style body
   print -r -- "取消方式：确认前按 Ctrl+C 终止，不会继续执行后续业务。" | jobs_intro_style body
@@ -1528,7 +1528,7 @@ ensure_not_root_home() {
 }
 # 检查发送 JobsCommand@SourceTree 库需要的基础命令。
 check_package_send_environment() {
-  [[ -x /usr/bin/tar ]] || exit_with_error "未找到系统 tar，无法完整复制 ${SOURCE_PACKAGE_NAME}。"
+  [[ -x /usr/bin/tar ]] || exit_with_error "未找到系统 tar，无法完整复制运行库。"
   [[ -x /usr/bin/find ]] || exit_with_error "未找到系统 find，无法生成安全复制清单。"
   command -v git >/dev/null 2>&1 || exit_with_error "未找到 git，无法复制并校验 Git 元数据。"
 }
@@ -1595,37 +1595,35 @@ array_contains() {
   done
   return 1
 }
-# 根据用户输入生成最终 JobsCommand@SourceTree 目标路径。
+# 把父目录和完整运行库路径统一解析为部署目标。
 build_deploy_target_package_path() {
   local raw_input="$1"
   local cleaned_input=""
-  local expanded_input=""
   local target_root=""
 
   cleaned_input="$(strip_outer_quotes "$raw_input")"
   if [[ -z "$cleaned_input" ]]; then
-    target_root="$HOME"
-  else
-    target_root="$(expand_user_path "$cleaned_input")"
+    print -r -- "$HOME_PACKAGE_ROOT"
+    return 0
   fi
+  target_root="$(expand_user_path "$cleaned_input")"
   target_root="${target_root%/}"
 
-  if [[ "${target_root:t}" == "$SOURCE_PACKAGE_NAME" ]]; then
+  if [[ "${target_root:t}" == "$RUNTIME_PACKAGE_NAME" || "${target_root:t}" == "JobsCommand@SourceTree" ]]; then
     print -r -- "$target_root"
   else
-    print -r -- "${target_root}/${SOURCE_PACKAGE_NAME}"
+    print -r -- "${target_root}/${RUNTIME_PACKAGE_NAME}"
   fi
 }
-# 询问用户要把 JobsCommand@SourceTree 库发送到哪里。
+# 询问运行库释放位置。
 ask_deploy_target_package() {
   local input_path=""
   echo ""
-  note_echo "发送 ${SOURCE_PACKAGE_NAME} 库前，请确认目标目录。"
-  jobs_prompt_output --question gray_echo "直接回车：发送到当前用户家目录下的 ${SOURCE_PACKAGE_NAME}。"
-  gray_echo "手动输入 / 拖入：可指定其它父目录；如果直接输入 ${SOURCE_PACKAGE_NAME} 路径，则按该路径处理。"
-  read -r "?$(jobs_prompt_render "👉 请输入或拖入目标目录（直接回车使用 ${HOME}）：")" input_path
+  IFS= read -r "?$(jobs_prompt_render "👉 输入或拖入目标目录，直接回车使用 ${HOME_PACKAGE_ROOT}：")" input_path ||
+    exit_with_error "没有收到目标目录输入，本轮未释放运行库。"
 
   DEPLOY_TARGET_PACKAGE="$(build_deploy_target_package_path "$input_path")"
+  [[ ! -L "$DEPLOY_TARGET_PACKAGE" ]] || exit_with_error "目标库是符号链接，停止替换：$DEPLOY_TARGET_PACKAGE"
   DEPLOY_TARGET_PACKAGE="$(normalize_target_path "$DEPLOY_TARGET_PACKAGE")"
   DEPLOYED_PACKAGE_ROOT="$DEPLOY_TARGET_PACKAGE"
 }
@@ -1633,11 +1631,16 @@ ask_deploy_target_package() {
 ensure_deploy_target_is_safe() {
   local source_abs=""
   local target_abs=""
+  local backup_abs=""
 
   [[ ! -L "$DEPLOY_TARGET_PACKAGE" ]] || exit_with_error "目标库是符号链接，停止替换：$DEPLOY_TARGET_PACKAGE"
   source_abs="$(normalize_existing_path "$SOURCE_PACKAGE_ROOT")"
   target_abs="$(normalize_target_path "$DEPLOY_TARGET_PACKAGE")"
+  backup_abs="$(normalize_target_path "$BACKUP_PACKAGE_ROOT")"
 
+  if [[ "$target_abs" == "$backup_abs" || "$target_abs" == "$backup_abs/"* || "$target_abs" -ef "$backup_abs" ]]; then
+    exit_with_error "该目录是备份库；请选择独立运行库：${target_abs}"
+  fi
   if [[ "$target_abs" == "$source_abs" ]]; then
     warn_echo "源库和目标库是同一路径，跳过发送：${target_abs}"
     return 1
@@ -1657,15 +1660,12 @@ confirm_replace_existing_package() {
 
   echo ""
   warn_echo "目标库已存在：${DEPLOY_TARGET_PACKAGE}"
-  jobs_prompt_output --question gray_echo "直接回车：保留现有 ${SOURCE_PACKAGE_NAME}，继续进入 Sourcetree 自定义菜单安装流程。"
-  gray_echo "保留的库若不兼容当前菜单，将校验并改用当前源库，不替换旧库。"
-  jobs_prompt_output --question gray_echo "输入全大写 YES（区分大小写）后回车：备份旧目标库，再写入新的 ${SOURCE_PACKAGE_NAME}，随后继续安装流程。"
-  if IFS= read -r "input?$(jobs_prompt_render "👉 直接回车保留旧库；输入全大写 YES（区分大小写）后回车备份替换：")" &&
+  if IFS= read -r "input?$(jobs_prompt_render "👉 直接回车保留现有库，或输入全大写 YES 后回车，备份并替换：")" &&
      [ "$input" = YES ]; then
     return 0
   fi
 
-  [[ -n "$input" ]] && warn_echo "未收到有效的全大写 YES 确认，本次保留现有 ${SOURCE_PACKAGE_NAME} 并继续。"
+  [[ -n "$input" ]] && warn_echo "确认词不匹配，已保留现有库。"
   return 1
 }
 # 收集相对路径清单，按实际类型预排除 socket，避免 tar 尝试读取其扩展属性。
@@ -1717,7 +1717,7 @@ copy_tree_without_runtime_sockets() {
 # 复制源库工作树到临时目录。
 copy_source_worktree_to_temp() {
   local temp_package="$1"
-  note_echo "发送 ${SOURCE_PACKAGE_NAME} 工作树。"
+  note_echo "复制脚本库工作树。"
   gray_echo "本地来源：${SOURCE_PACKAGE_ROOT}"
   gray_echo "暂存目标：${temp_package}"
   gray_echo "按文件清单复制，运行时 socket 单独提示跳过；普通文件与权限保留。"
@@ -1804,38 +1804,36 @@ replace_target_package_with_temp() {
 cleanup_deploy_staging() {
   [[ -n "$DEPLOY_STAGING_DIR" && -d "$DEPLOY_STAGING_DIR" &&
      "${DEPLOY_STAGING_DIR:h}" == "${DEPLOY_TARGET_PACKAGE:h}" &&
-     "${DEPLOY_STAGING_DIR:t}" == .${SOURCE_PACKAGE_NAME}.tmp.* ]] || return 0
+     "${DEPLOY_STAGING_DIR:t}" == .${RUNTIME_PACKAGE_NAME}.tmp.* ]] || return 0
   rm -rf -- "$DEPLOY_STAGING_DIR"
 }
-# 发送 JobsCommand@SourceTree 库到用户指定目录。
+# 释放运行库到用户指定目录。
 send_package_to_user_directory() {
   local target_parent=""
   local temp_package=""
 
-  PRESERVED_EXISTING_PACKAGE=0
   ask_deploy_target_package
   ensure_deploy_target_is_safe || return 0
   if ! confirm_replace_existing_package; then
-    PRESERVED_EXISTING_PACKAGE=1
-    info_echo "已保留现有 ${SOURCE_PACKAGE_NAME}，继续进入 Sourcetree 自定义菜单安装流程。"
+    info_echo "已保留现有运行库，继续处理 Sourcetree 自定义菜单。"
     return 0
   fi
 
   target_parent="${DEPLOY_TARGET_PACKAGE:h}"
   mkdir -p "$target_parent" || exit_with_error "创建目标父目录失败：${target_parent}"
-  temp_package="$(mktemp -d "${target_parent}/.${SOURCE_PACKAGE_NAME}.tmp.XXXXXX")" || exit_with_error "创建临时部署目录失败。"
+  temp_package="$(mktemp -d "${target_parent}/.${RUNTIME_PACKAGE_NAME}.tmp.XXXXXX")" || exit_with_error "创建临时部署目录失败。"
   DEPLOY_STAGING_DIR="$temp_package"
   trap cleanup_deploy_staging EXIT
   copy_source_worktree_to_temp "$temp_package"
   copy_git_metadata_to_temp "$temp_package"
   replace_target_package_with_temp "$temp_package"
-  success_echo "已发送 ${SOURCE_PACKAGE_NAME} 到：${DEPLOY_TARGET_PACKAGE}"
+  success_echo "运行库已释放到：${DEPLOY_TARGET_PACKAGE}"
 }
 # 提示用户库发送步骤已经结束，接下来进入菜单安装。
 announce_menu_install_phase() {
   echo ""
   highlight_echo "============================== 安装 SourceTree 自定义菜单 =============================="
-  note_echo "${SOURCE_PACKAGE_NAME} 发送步骤已结束，下面开始处理 Sourcetree actions.plist。"
+  note_echo "运行库释放步骤已结束，下面开始处理 Sourcetree actions.plist。"
   highlight_echo "====================================================================================="
 }
 # 校验 actions.plist 是否存在且格式合法。
@@ -1885,7 +1883,7 @@ peer_install_dirs() {
   local package_root=""
   local install_dir=""
 
-  package_roots=("$HOME_PACKAGE_ROOT" "$SOURCE_PACKAGE_ROOT" "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree")
+  package_roots=("$HOME_PACKAGE_ROOT" "$SOURCE_PACKAGE_ROOT" "$BACKUP_PACKAGE_ROOT")
   if [[ -n "$DEPLOYED_PACKAGE_ROOT" ]]; then
     package_roots+=("$DEPLOYED_PACKAGE_ROOT")
   fi
@@ -2009,10 +2007,34 @@ pause_sourcetree_before_menu_sync() {
 # 按脚本路径合并动作，统一 CocoaPods 标题并保留其它现有自定义标题。
 merge_actions_preserving_titles() {
   local merged_file="$1" report_mode="${2:-normal}" runtime_root="${DEPLOYED_PACKAGE_ROOT:-$HOME_PACKAGE_ROOT}" merge_report=""
-  if ! merge_report="$(osascript -l JavaScript - "$LOCAL_ACTIONS_PLIST" "$TARGET_ACTIONS_PLIST" "$merged_file" "$runtime_root" "$SOURCE_PACKAGE_ROOT" "$PRESERVED_EXISTING_PACKAGE" <<'JAVASCRIPT'
+  if ! merge_report="$(osascript -l JavaScript - "$LOCAL_ACTIONS_PLIST" "$TARGET_ACTIONS_PLIST" "$merged_file" "$runtime_root" "$SOURCE_PACKAGE_ROOT" "$BACKUP_PACKAGE_ROOT" "$LEGACY_HOME_PACKAGE_ROOT" <<'JAVASCRIPT'
 ObjC.import('Foundation');
 function run(argv) {
-  var runtimeRoot = argv[3], fallbackNotice = '';
+  var runtimeRoot = argv[3], fm = $.NSFileManager.defaultManager;
+  function standardPath(path) {
+    return ObjC.unwrap($(path).stringByStandardizingPath);
+  }
+  function resolvedPath(path) {
+    return ObjC.unwrap($(path).stringByStandardizingPath.stringByResolvingSymlinksInPath);
+  }
+  function relativeTo(path, root) {
+    return path.indexOf(root + '/') === 0 ? path.slice(root.length + 1) : '';
+  }
+  function pathInLibrary(path, declaredRoot, resolvedRoot) {
+    var standardized = standardPath(path);
+    return relativeTo(standardized, declaredRoot) || relativeTo(standardized, resolvedRoot) ||
+      relativeTo(resolvedPath(path), resolvedRoot);
+  }
+  var declaredBackup = standardPath(argv[5]), backupRoot = resolvedPath(argv[5]);
+  var declaredLegacy = standardPath(argv[6]), legacyRoot = resolvedPath(argv[6]);
+  var resolvedRuntime = resolvedPath(runtimeRoot);
+  function pathInBackup(path) { return pathInLibrary(path, declaredBackup, backupRoot); }
+  function pathInLegacyRuntime(path) {
+    return resolvedRuntime === legacyRoot ? '' : pathInLibrary(path, declaredLegacy, legacyRoot);
+  }
+  if (resolvedRuntime === backupRoot || pathInBackup(runtimeRoot)) {
+    throw new Error('菜单运行库不能使用备份目录：' + runtimeRoot);
+  }
   function readArchive(path) {
     var data = $.NSData.dataWithContentsOfFile(path);
     if (!data || data.isNil()) throw new Error('Cannot read archive: ' + path);
@@ -2020,13 +2042,13 @@ function run(argv) {
     if (!Array.isArray(items)) throw new Error('Expected actions array');
     return items;
   }
-  function canonical(target, root) {
+  function canonical(target) {
     var name = target.split('/').pop();
     if (name === '【MacOS@SourceTree】Pod_Install.command') name = '【MacOS@SourceTree】🫘打开终端运行Pod Install.command';
     if (name === '【MacOS@SourceTree】🐦打开:运行Flutter项目.command') name = '【MacOS@SourceTree】🐦打开：运行Flutter项目.command';
-    var managed = target.indexOf('/JobsCommand@SourceTree/') >= 0 || target.indexOf('/SourceTree.command/') >= 0 ||
+    var managed = /\/(?:JobsCommand@SourceTree|SourceTree\.command)\/(?:SourceTree@MacOS|MacOS)\//.test(target) ||
       target.indexOf(argv[3] + '/SourceTree@MacOS/') === 0 || target.indexOf(argv[4] + '/SourceTree@MacOS/') === 0;
-    return managed ? (root || runtimeRoot) + '/SourceTree@MacOS/' + name + '/' + name : target;
+    return managed ? runtimeRoot + '/SourceTree@MacOS/' + name + '/' + name : target;
   }
   // 这两个入口只供独立运行；同时过滤旧模板与当前菜单，避免作为额外动作重新加入。
   function isMenuAction(item) {
@@ -2089,28 +2111,16 @@ function run(argv) {
       }, managedFields));
     }
   });
-  // 保留旧库时，只能整体切换到校验通过的源库，不能混用不同版本的动作。
-  function runtimeProblems(root) {
-    return templates.map(function(item) {
-      var target = canonical(item.target, root), fm = $.NSFileManager.defaultManager;
-      if (!fm.fileExistsAtPath(target)) return '脚本缺失：' + target;
-      var attributes = fm.attributesOfItemAtPathError($(target).stringByResolvingSymlinksInPath, null);
-      if (ObjC.unwrap(attributes.objectForKey($.NSFileType)) !== ObjC.unwrap($.NSFileTypeRegular)) return '不是普通脚本文件：' + target;
-      if (!fm.isExecutableFileAtPath(target)) return '脚本不可执行：' + target;
-      return '';
-    }).filter(function(problem) { return problem; });
+  function scriptProblem(target) {
+    if (pathInBackup(target)) return '脚本指向备份目录：' + target;
+    if (pathInLegacyRuntime(target)) return '脚本指向迁移前的运行库：' + target;
+    if (!fm.fileExistsAtPath(target)) return '脚本缺失：' + target;
+    var attributes = fm.attributesOfItemAtPathError(resolvedPath(target), null);
+    if (ObjC.unwrap(attributes.objectForKey($.NSFileType)) !== ObjC.unwrap($.NSFileTypeRegular)) return '不是普通脚本文件：' + target;
+    if (!fm.isExecutableFileAtPath(target)) return '脚本不可执行：' + target;
+    return '';
   }
-  var problems = runtimeProblems(runtimeRoot);
-  if (problems.length && argv[5] === '1' && argv[4] !== runtimeRoot) {
-    var sourceProblems = runtimeProblems(argv[4]);
-    if (!sourceProblems.length) {
-      fallbackNotice = '⚠ 保留的目标库不兼容当前菜单：' + runtimeRoot + '\n' +
-        '共有 ' + problems.length + ' 个动作未通过校验，首项：' + problems[0] +
-        '\n已保留旧库，菜单改用当前源库；请保持源库路径有效。\n';
-      runtimeRoot = argv[4];
-      problems = [];
-    } else problems = problems.concat(['当前源库也无法使用：'], sourceProblems);
-  }
+  var problems = templates.map(function(item) { return scriptProblem(canonical(item.target)); }).filter(Boolean);
   if (problems.length) throw new Error('运行库校验失败：\n' + problems.join('\n') +
     '\n请修复脚本或执行权限，或重新运行安装器并输入全大写 YES（区分大小写）备份替换目标库。');
   pullScriptPath = canonical(pullScriptPath);
@@ -2126,6 +2136,13 @@ function run(argv) {
   });
   current.forEach(function(item) {
     var key = canonical(item.target), update = updates[key];
+    var previousRelative = update ? '' : pathInBackup(item.target) || pathInLegacyRuntime(item.target);
+    if (previousRelative) {
+      key = runtimeRoot + '/' + previousRelative;
+      var problem = scriptProblem(key);
+      if (problem) throw new Error('自定义动作无法关联运行库：' + problem);
+      item.target = key;
+    }
     if (seen[key]) throw new Error('Duplicate action target: ' + key);
     seen[key] = true;
     if (update) {
@@ -2205,7 +2222,7 @@ function run(argv) {
   }).sort(function(a, b) { return a.rank - b.rank || a.index - b.index; }).map(function(entry) { return entry.item; });
   var data = $.NSKeyedArchiver.archivedDataWithRootObject($(result));
   if (!data.writeToFileAtomically(argv[2], true)) throw new Error('Cannot save merged archive');
-  return fallbackNotice + '菜单运行库：' + runtimeRoot;
+  return '菜单运行库：' + runtimeRoot;
 }
 JAVASCRIPT
   )"; then
@@ -2226,7 +2243,7 @@ sync_current_actions_to_sourcetree() {
     exit_with_error "菜单预检失败，尚未退出 Sourcetree 或覆盖当前配置。"
   fi
   pause_sourcetree_before_menu_sync
-  # 最终合并重新读取配置，只在这一阶段报告运行库及回退结果。
+  # 应用退出并保存后重新读取配置，此时再报告实际运行库。
   if ! (merge_actions_preserving_titles "$merged_file"); then
     rm -f "$merged_file"
     restart_sourcetree_if_needed
@@ -2288,7 +2305,7 @@ main() {
   initialize_script_runtime # 初始化 Shell 选项和日志文件，后续失败及时中断。
   ensure_not_root_home # 阻止 sudo/root 写入错误用户目录。
   check_package_send_environment # 检查发送 JobsCommand@SourceTree 库所需命令。
-  send_package_to_user_directory # 先把 JobsCommand@SourceTree 库发送到目标目录。
+  send_package_to_user_directory # 先释放运行库。
   announce_menu_install_phase # 明确库发送阶段结束，准备安装 SourceTree 自定义菜单。
   check_menu_environment # 检查 plutil 和 cmp 等菜单同步基础依赖。
   run_sourcetree_menu_install_flow "$@" # 按本地 actions.plist 状态同步 Sourcetree 自定义菜单。

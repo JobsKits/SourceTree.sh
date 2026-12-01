@@ -725,7 +725,7 @@ prepare_display_context() {
     export PLAIN_OUTPUT=1 NO_COLOR=1 FORCE_COLOR=0 CLICOLOR=0 ANSI_COLORS_DISABLED=1 npm_config_color=false
   fi
   local candidate="" script_name="${SCRIPT_SOURCE:t}"
-  for candidate in "$SCRIPT_SOURCE" "$HOME/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name" "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"; do
+  for candidate in "$SCRIPT_SOURCE" "$HOME/SourceTree.command/SourceTree@MacOS/$script_name/$script_name" "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"; do
     [[ -f "$candidate" ]] || continue
     SCRIPT_PATH="${candidate:A}"
     return 0

@@ -29,7 +29,7 @@
 & '.\【WindowsOS@SourceTree】🌐获取远程仓库地址.ps1' -Target 'D:\Projects\My Project'
 ```
 
-- 终端独立运行显示内置自述后回车继续；`Ctrl+C` 取消。fzf 面板回车选择，`Esc` / `Ctrl+C` 取消；无匹配、空结果或失败均不复制。
+- 终端独立运行显示内置自述后回车继续；`Ctrl+C` 取消。fzf 列表只显示远程地址。用上下方向键或 Tab 移动，回车确认。按左方向键、`Esc` 或 `Ctrl+C` 退出。无匹配、空选或失败时结束本次选择。
 - 通过菜单安装器挂载时传 `-SourceTree -Target "$REPO"`。只有一个去重地址时直接复制；多个地址或 Git 不可用时才打开独立 PowerShell 终端，先回车确认再选择/处理依赖。Sourcetree 输出窗口不等待输入；终端保留退出码。
 - 需要同时携带本仓完整 `WindowsOS` 目录；依赖随包 `../Scripts`，不依赖原电脑绝对路径。
 

@@ -915,7 +915,7 @@ is_sourcetree_runtime() {
 prepare_intro_context() {
   local filename="${RAW_SCRIPT_PATH:t}" candidate="${RAW_SCRIPT_PATH:A}"
   local fallback=""
-  for fallback in "${HOME}/JobsCommand@SourceTree/SourceTree@MacOS/${filename}/${filename}" "${HOME}/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/${filename}/${filename}"; do
+  for fallback in "${HOME}/SourceTree.command/SourceTree@MacOS/${filename}/${filename}" "${HOME}/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/${filename}/${filename}"; do
     [[ -f "$candidate" ]] && break
     [[ -f "$fallback" ]] && candidate="$fallback"
   done

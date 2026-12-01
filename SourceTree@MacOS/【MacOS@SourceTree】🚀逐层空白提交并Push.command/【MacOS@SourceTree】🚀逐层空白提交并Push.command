@@ -951,7 +951,7 @@ is_sourcetree_runtime() {
 resolve_script_path() {
   local filename="${RAW_SCRIPT_PATH:t}"
   local candidate="${RAW_SCRIPT_PATH:A}"
-  local runtime_candidate="${HOME}/JobsCommand@SourceTree/SourceTree@MacOS/${filename}/${filename}"
+  local runtime_candidate="${HOME}/SourceTree.command/SourceTree@MacOS/${filename}/${filename}"
   local backup_candidate="${HOME}/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/${filename}/${filename}"
 
   if [[ ! -f "$candidate" && -f "$runtime_candidate" ]]; then

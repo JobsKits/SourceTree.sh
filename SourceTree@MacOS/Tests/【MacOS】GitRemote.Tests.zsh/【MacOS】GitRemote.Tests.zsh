@@ -1006,7 +1006,7 @@ case_command_text_fallback() {
     new_repository || return 1
     name="${TEST_PATH_SUBJECT:t}"
     command_text="$(/bin/cat "$TEST_PATH_SUBJECT")"
-    fallback="$TEST_PATH_ROOT/home/JobsCommand@SourceTree/SourceTree@MacOS/$name/$name"
+    fallback="$TEST_PATH_ROOT/home/SourceTree.command/SourceTree@MacOS/$name/$name"
     /bin/mkdir -p "${fallback:h}" || return 1
     /bin/cp "$TEST_PATH_SUBJECT" "$fallback" || return 1
     print -r -- decoy > "$TEST_REPOSITORY/zsh"

@@ -254,7 +254,7 @@ class InstallerGitCopyTests < Minitest::Test
   def setup
     @root = File.realpath(Dir.mktmpdir('st-copy-', '/tmp'))
     @source = File.join(@root, 'JobsCommand@SourceTree')
-    @target = File.join(@root, '目标 空格', 'JobsCommand@SourceTree')
+    @target = File.join(@root, '目标 空格', 'SourceTree.command')
     @library = File.join(@root, 'installer.zsh')
     @servers = []
     FileUtils.mkdir_p(@source)
@@ -303,7 +303,6 @@ class InstallerGitCopyTests < Minitest::Test
     script = <<~ZSH
       source #{@library.shellescape}
       SOURCE_PACKAGE_ROOT=#{@source.shellescape}
-      SOURCE_PACKAGE_NAME=JobsCommand@SourceTree
       DEPLOY_TARGET_PACKAGE=#{@target.shellescape}
       PLAIN_OUTPUT=1
       RUNTIME_INITIALIZED=1
@@ -393,7 +392,7 @@ class InstallerGitCopyTests < Minitest::Test
     backups = Dir.glob(@target + '.bak.*')
     assert_equal 1, backups.length
     assert_equal 'preserve', File.read(File.join(backups.first, 'old-target'))
-    assert_empty Dir.glob(File.join(File.dirname(@target), '.JobsCommand@SourceTree.tmp.*'))
+    assert_empty Dir.glob(File.join(File.dirname(@target), '.SourceTree.command.tmp.*'))
   end
 
   def test_unreadable_regular_file_fails_and_keeps_existing_target
@@ -406,7 +405,7 @@ class InstallerGitCopyTests < Minitest::Test
     refute result.success?, out + err
     assert_equal 'preserve', File.read(File.join(@target, 'old-target'))
     assert_empty Dir.glob(@target + '.bak.*')
-    assert_empty Dir.glob(File.join(File.dirname(@target), '.JobsCommand@SourceTree.tmp.*'))
+    assert_empty Dir.glob(File.join(File.dirname(@target), '.SourceTree.command.tmp.*'))
     assert_includes File.read(File.join(@root, 'copy.log')), 'Permission denied'
   end
 

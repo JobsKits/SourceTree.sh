@@ -11,7 +11,7 @@ main() {
   local entry_path="${SCRIPT_SOURCE:A}"
   local script_name="${SCRIPT_SOURCE:t}"
   if [[ ! -f "$entry_path" ]]; then
-    entry_path="$HOME/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"
+    entry_path="$HOME/SourceTree.command/SourceTree@MacOS/$script_name/$script_name"
   fi
   if [[ ! -f "$entry_path" ]]; then
     entry_path="$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"

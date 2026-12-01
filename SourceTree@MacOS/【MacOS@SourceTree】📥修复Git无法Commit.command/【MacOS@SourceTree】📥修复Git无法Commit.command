@@ -889,7 +889,7 @@ resolve_script_path() {
   for candidate in \
     "$script_source" \
     "${PWD}/${script_source}" \
-    "${HOME}/JobsCommand@SourceTree/SourceTree@MacOS/${script_name}/${script_name}" \
+    "${HOME}/SourceTree.command/SourceTree@MacOS/${script_name}/${script_name}" \
     "${HOME}/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/${script_name}/${script_name}"; do
     [[ -n "$candidate" && -f "$candidate" ]] || continue
     (cd "$(dirname "$candidate")" 2>/dev/null && printf '%s/%s\n' "$(pwd -P)" "$(basename "$candidate")")

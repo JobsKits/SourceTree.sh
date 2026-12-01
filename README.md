@@ -66,7 +66,9 @@
 
 脚本库包含 38 个系统 `/bin/zsh` 入口，每个脚本包有同名 `.command` 和独立 `README.md`（位于 `SourceTree@MacOS/`；按各包独立主脚本计数，不含内部工具；依据当前磁盘目录，2026-11-24）。源码、静态说明和运行时内置自述分别维护；运行时不读取 README。
 
-运行态位于当前用户家目录的 `JobsCommand@SourceTree`，备份态为 JobsGenesis 下的同名 Git 工作树。维护时保留两侧已有改动，修改完成后按相同相对路径同步脚本、README、资源及菜单配置；Git 元数据和系统生成文件不互相覆盖。
+MacOS 安装器默认将运行库释放到 `~/SourceTree.command`，库内菜单脚本位于 `SourceTree@MacOS/`。备份态为 JobsGenesis 下的 `JobsCommand@SourceTree` Git 工作树。维护时保留两侧已有改动，按相同相对路径同步脚本、README、资源及菜单配置。临时文件和两侧 Git 元数据各自管理。
+
+2026-11-30 已逐块核对提示样式和备灾寻址，将 31 个旧运行副本同步到当前实现。两侧 39 个同名包装主脚本逐字节一致，当前用户动作表中的 36 个相应运行目标可执行。
 
 [**Android**](https://developer.android.com) 打包生成 APK / AAB；[**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/) 应用安装包使用 HAP、发布包使用 APP，构建工具链与签名配置不同。[鸿蒙 Flutter 打包入口](./SourceTree@MacOS/【MacOS@SourceTree】📦双击打包Flutter.ohos.command/README.md) 只适用于已含 `ohos/` 的适配工程，并要求同时支持 `flutter build hap` 与 `flutter build app` 的 [Flutter 适配 SDK](https://gitcode.com/CPF-Flutter/flutter_flutter)；不会把 Android APK 转成 HAP，也不自动迁移工程。
 
@@ -89,7 +91,7 @@ JobsCommand@SourceTree/
 /bin/zsh './SourceTree@MacOS/【MacOS】安装SourceTree自定义菜单.command/【MacOS】安装SourceTree自定义菜单.command'
 ```
 
-安装器先确认库发送目标，再选择菜单安装或配置回收。已有目标库回车保留，输入 `YES` 才备份替换。菜单按脚本路径合并并保留自定义显示标题、快捷键和显示设置，覆盖前生成可恢复备份；正在运行的 Sourcetree 正常退出、保存配置后再写入并重新打开，不强制结束。
+安装器先确认释放位置，直接回车使用 `~/SourceTree.command`，再选择菜单安装或配置回收。已有目标库直接回车保留，输入全大写 `YES` 后回车才备份替换。菜单按脚本路径合并并保留自定义显示标题、快捷键和显示设置。正在运行的 Sourcetree 正常退出并保存配置，备份后写入，再重新打开。
 
 macOS 菜单按“打开 → Git 与地址 → 修复 → Flutter 维护 → CocoaPods → 打包 → 工具”连续归类，获取远程仓库地址与获取目标绝对地址相邻，Commit／Fetch／Push／Flutter 四项修复相邻。CocoaPods 分组依次排列 `🫘Pod_Install@终端`、`🫘Pod_Install@Sourcetree`、`🫘Pod_Update@终端`、`🫘Pod_Update@Sourcetree`。每个标题以 emoji 开头，体检标题末尾不带句点。鸿蒙显示为 `📦打包生成HAP+APP文件（Flutter.ohos）`，与 Android / iOS 打包相邻；重新安装仍保持此顺序，额外动作按原相对顺序放在末尾。完整顺序见[安装器说明](./SourceTree@MacOS/【MacOS】安装SourceTree自定义菜单.command/README.md)。
 

@@ -2,7 +2,7 @@
 # 脚本自述：
 # - 脚本名称：【MacOS@SourceTree】⏬双击下载SourceTree效率脚本.command
 # - 核心用途：下载官方脚本库，校验完成后备份替换运行目录。
-# - 影响范围：写入运行目录；已有目录必须在终端输入 YES 后备份替换。
+# - 影响范围：写入下载检出目录；已有目录必须在终端输入 YES 后备份替换。
 # - 运行提示：Sourcetree 无交互；终端先展示自述并按回车确认，Ctrl+C 取消。
 # 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
 # >>> Jobs terminal style protection v1 >>>
@@ -902,7 +902,7 @@ is_sourcetree_runtime() {
 # 准备展示所需路径和纯文本策略，不写入文件或修改项目。
 prepare_display_context() {
   local candidate="" script_name="${SCRIPT_SOURCE:t}"
-  for candidate in "$SCRIPT_SOURCE" "$HOME/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name" "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"; do
+  for candidate in "$SCRIPT_SOURCE" "$HOME/SourceTree.command/SourceTree@MacOS/$script_name/$script_name" "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"; do
     [[ -f "$candidate" ]] || continue
     SCRIPT_PATH="${candidate:A}"
     break
@@ -984,9 +984,9 @@ BACKUP_DIR=""
 show_script_intro_and_wait() {
   prepare_display_context
   print -r -- "${SCRIPT_BASENAME}：下载 SourceTree 效率脚本" | jobs_intro_style title
-  print -r -- "1、先克隆到临时目录，检查每个 .command 的语法及配套 README，再写入运行目录。" | jobs_intro_style body
-  print -r -- "2、已有运行目录先完整备份；下载或校验失败保留旧目录，不自动执行下载的脚本。" | jobs_intro_style body
-  print -r -- "3、Sourcetree 只允许首次安装；已有运行目录请在终端输入 YES 进行备份替换。" | jobs_intro_style body
+  print -r -- "1、先克隆到临时目录，检查每个 .command 的语法及配套 README，再写入下载检出目录。" | jobs_intro_style body
+  print -r -- "2、已有下载检出目录先完整备份；下载或校验失败保留旧目录，不自动执行下载的脚本。" | jobs_intro_style body
+  print -r -- "3、Sourcetree 只允许首次安装；已有下载检出目录请在终端输入 YES 进行备份替换。" | jobs_intro_style body
   print -r -- "来源：${REPO_URL}；日志：${LOG_FILE}；Ctrl+C 取消。" | jobs_intro_style body
   [[ "$IS_SOURCETREE_RUNTIME" == 1 ]] && return 0
   [[ -t 0 ]] || die "当前不是 Sourcetree 且没有可交互输入，请在终端运行。"
@@ -996,14 +996,14 @@ show_script_intro_and_wait() {
 check_download_environment() {
   [[ "$EUID" != 0 ]] || die "请勿使用 sudo/root 安装用户脚本。"
   git --version >/dev/null 2>&1 || die "Git 不可用，请检查 Command Line Tools。"
-  [[ ! -L "$CLONE_DIR" ]] || die "运行目录是符号链接，停止替换：$CLONE_DIR"
+  [[ ! -L "$CLONE_DIR" ]] || die "下载检出目录是符号链接，停止替换：$CLONE_DIR"
   if [[ -e "$CLONE_DIR" ]]; then
-    [[ -d "$CLONE_DIR" ]] || die "运行路径被普通文件占用：$CLONE_DIR"
-    [[ "$IS_SOURCETREE_RUNTIME" != 1 ]] || die "运行目录已存在；请在终端确认备份替换。"
+    [[ -d "$CLONE_DIR" ]] || die "下载检出路径被普通文件占用：$CLONE_DIR"
+    [[ "$IS_SOURCETREE_RUNTIME" != 1 ]] || die "下载检出目录已存在；请在终端确认备份替换。"
     local answer=""
     warn_echo "即将用下载版本替换：$CLONE_DIR。现有内容会完整移至同级备份。"
     read -r "?$(jobs_prompt_render "👉 输入全大写 YES（区分大小写） 后回车替换，其它输入取消：")" answer || exit 1
-    [[ "$answer" == YES ]] || { info_echo "已取消，运行目录未改动。"; exit 0; }
+    [[ "$answer" == YES ]] || { info_echo "已取消，下载检出目录未改动。"; exit 0; }
   fi
 }
 # 仅清理本次 mktemp 创建的下载暂存目录。
@@ -1011,10 +1011,10 @@ cleanup_download_staging() {
   [[ -n "$STAGING_ROOT" && -d "$STAGING_ROOT" && "${STAGING_ROOT:h}" == "$HOME" && "${STAGING_ROOT:t}" == .SourceTree.download.* ]] || return 0
   rm -rf -- "$STAGING_ROOT"
 }
-# 克隆到同级临时目录，失败时保留现有运行目录。
+# 克隆到同级临时目录，失败时保留现有下载检出目录。
 download_scripts_to_staging() {
   STAGING_ROOT="$(mktemp -d "$HOME/.SourceTree.download.XXXXXX")" || die "无法创建下载暂存目录。"
-  run_cmd git clone --depth=1 "$REPO_URL" "$STAGING_ROOT/package" || die "下载失败，现有运行目录未改动。"
+  run_cmd git clone --depth=1 "$REPO_URL" "$STAGING_ROOT/package" || die "下载失败，现有下载检出目录未改动。"
 }
 # 校验脚本包结构及 zsh 语法，只授权本次下载的入口文件。
 validate_downloaded_scripts() {
@@ -1034,7 +1034,7 @@ install_validated_scripts() {
   if [[ -e "$CLONE_DIR" ]]; then
     BACKUP_DIR="$(mktemp -d "$HOME/JobsCommand@SourceTree.bak.$(date '+%Y%m%d_%H%M%S').XXXXXX")" || die "无法准备备份目录。"
     rmdir "$BACKUP_DIR" || die "无法准备备份路径。"
-    mv "$CLONE_DIR" "$BACKUP_DIR" || die "备份运行目录失败，停止替换。"
+    mv "$CLONE_DIR" "$BACKUP_DIR" || die "备份下载检出目录失败，停止替换。"
   fi
   if ! mv "$STAGING_ROOT/package" "$CLONE_DIR"; then
     if [[ -n "$BACKUP_DIR" && ! -e "$CLONE_DIR" ]]; then
@@ -1044,7 +1044,7 @@ install_validated_scripts() {
   fi
   success_echo "下载完成：$CLONE_DIR"
   [[ -z "$BACKUP_DIR" ]] || info_echo "可恢复备份：$BACKUP_DIR"
-  info_echo "菜单请使用库内安装入口维护，下载操作不会覆盖当前 Sourcetree 标题或配置。"
+  info_echo "请从下载检出目录运行安装器发布菜单运行库。下载只更新检出目录。"
 }
 # 在覆盖整个事务的作用域注册清理，避免 zsh 函数返回时提前清掉下载内容。
 run_download_flow() {

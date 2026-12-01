@@ -2619,18 +2619,19 @@ reveal_simulator_interface() {
 
 select_ios_simulator() {
   local table="" simulator_id="" row="" attempt=0
-  read_simulator_inventory
-  table="$(json_helper simulators "$LOG_FILE.simulators.json")" || die '无法解析模拟器列表。'
-  ROWS=("${(@f)table}")
-  [[ -n "$table" ]] || ROWS=()
-  if (( ${#ROWS} > 0 )); then
-    ROWS+=($'create\t创建新的 iOS 模拟器')
-    select_row '选择 iOS 模拟器：' || return 1
-    simulator_id="$REPLY"
-  else
-    log 'ℹ 尚无可用 iOS 模拟器，进入内置初始化流程。'
-    simulator_id=create
-  fi
+  while true; do
+    read_simulator_inventory
+    table="$(json_helper simulators "$LOG_FILE.simulators.json")" || die '无法解析模拟器列表。'
+    ROWS=("${(@f)table}")
+    [[ -n "$table" ]] || ROWS=()
+    ROWS+=($'__refresh__:device\t刷新设备' $'create\t新建 iOS 模拟器')
+    select_row '选择 iOS 模拟器：' 1 || return $?
+    case "$REPLY" in
+      __refresh__:device) continue ;;
+      __back__) return 1 ;;
+      *) simulator_id="$REPLY"; break ;;
+    esac
+  done
   if [[ "$simulator_id" == create ]]; then
     create_simulator || return 1
     simulator_id="$REPLY"
@@ -2842,16 +2843,16 @@ wait_for_android_avd() {
 start_android_emulator() {
   local avd="" answer="" digest="" avd_session="" avd_label=""
   resolve_android_tools || return 1
-  read_android_avds || return 1
-  if (( ${#ROWS} > 0 )); then
-    ROWS+=($'__create__\t创建新的 Android 模拟器' $'__back__\t返回 Flutter 设备列表')
-    select_row '选择 Android 模拟器：' 1 || return 1
-    [[ "$REPLY" != __back__ ]] || return 1
-    avd="$REPLY"
-  else
-    log 'ℹ 尚无 Android AVD，进入内置初始化流程。'
-    avd=__create__
-  fi
+  while true; do
+    read_android_avds || return 1
+    ROWS+=($'__refresh__:device\t刷新设备' $'__create__\t新建 Android 模拟器')
+    select_row '选择 Android 模拟器：' 1 || return $?
+    case "$REPLY" in
+      __refresh__:device) continue ;;
+      __back__) return 1 ;;
+      *) avd="$REPLY"; break ;;
+    esac
+  done
   if [[ "$avd" == __create__ ]]; then
     create_android_emulator || return 1
     avd="$REPLY"
@@ -2893,7 +2894,7 @@ choose_device() {
     (( ${#ROWS} > 0 )) || log 'ℹ 暂无当前项目可运行的设备；连接手机、启动模拟器后可重新加载。'
     [[ ! -d "$PROJECT_PATH/ios" ]] || ROWS+=($'ios\tiOS 模拟器（启动已有 / 缺失时初始化）')
     [[ ! -d "$PROJECT_PATH/android" ]] || ROWS+=($'android-avd\tAndroid 模拟器（启动已有 / 缺失时初始化）')
-    ROWS+=($'refresh\t重新加载设备列表')
+    ROWS+=($'refresh\t刷新设备')
     select_row '选择 Flutter 运行设备：' || exit 0
     case "$REPLY" in
       refresh) continue ;;

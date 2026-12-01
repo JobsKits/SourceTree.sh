@@ -30,7 +30,7 @@
 ```
 
 - 终端先显示内置自述并等待回车；`Ctrl+C` 取消。枚举全部 remote 的 fetch / push URL，按原始 URL 去重，无远程时停止。
-- [**Sourcetree**](https://www.sourcetreeapp.com/) 菜单传 `-SourceTree -Target "$REPO"`。只有一个去重地址时直接打开；多个地址或 Git 不可用时才转独立终端，回车确认后使用 [**fzf**](https://github.com/junegunn/fzf) 单选。回车选择，`Esc` / `Ctrl+C` 取消；空选或失败不打开任何页面。
+- [**Sourcetree**](https://www.sourcetreeapp.com/) 菜单传 `-SourceTree -Target "$REPO"`。只有一个去重地址时直接打开；多个地址或 Git 不可用时才转独立终端，回车确认后使用 [**fzf**](https://github.com/junegunn/fzf) 单选。列表只显示远程地址。用上下方向键或 Tab 移动，回车确认。按左方向键、`Esc` 或 `Ctrl+C` 退出。无匹配、空选或失败时结束本次选择。
 - 完整携带 `SourceTree@WindowsOS/`，不单独复制 `【WindowsOS@SourceTree】🌍打开远程仓库地址.ps1`；共享逻辑在[公共模块](../Scripts/README.md)。`-Option` / `-Value` 为兼容保留，不参与本动作。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、地址转换与边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->

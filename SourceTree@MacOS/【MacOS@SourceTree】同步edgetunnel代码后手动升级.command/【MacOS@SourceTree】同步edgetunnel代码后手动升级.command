@@ -1908,7 +1908,7 @@ prompt_repo_path() {
     fi
 
     warn_echo "无法从该路径识别 Git 仓库根目录：$input"
-    gray_echo "请确认拖入的是 edgetunnel 仓库文件夹，不是脚本文件夹，也不是 JobsCommand@SourceTree 部署目录。"
+    gray_echo "请确认拖入的是 edgetunnel 仓库文件夹，不是脚本文件夹，也不是 SourceTree.command 运行目录。"
   done
 }
 # 只接受一个显式目标，独立终端无参数时允许手输或拖入。

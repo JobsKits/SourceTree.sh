@@ -490,11 +490,16 @@ function New-JobsRunnerAndroidAvd {
         Repair-JobsAndroidComponents -Sdk $Sdk -Java $java -Tools $tools
         # Emulator 缺失时首次无法枚举；工具补齐后再次检查，避免重复创建已有 AVD。
         if ($Existing.Count -eq 0) {
-            $Existing = @(Get-JobsRunnerAvds (Join-Path $Sdk 'emulator/emulator.exe') $Project | Where-Object { $_ -cmatch '^[a-zA-Z0-9_.-]+$' })
+            $emulator = Join-Path $Sdk 'emulator/emulator.exe'
+            $Existing = @(Get-JobsRunnerAvds $emulator $Project | Where-Object { $_ -cmatch '^[a-zA-Z0-9_.-]+$' })
             if ($Existing.Count -gt 0) {
-                $existingChoice = Select-JobsRunnerChoice '工具已就绪，选择 Android AVD' ($Existing + @('创建新的 Android 模拟器')) -Back
-                if ($null -eq $existingChoice -or $existingChoice.Kind -eq 'Back') { return $null }
-                if ($existingChoice.Index -lt $Existing.Count) { return $Existing[$existingChoice.Index] }
+                while ($true) {
+                    $existingChoice = Select-JobsRunnerChoice '工具已就绪，选择 Android AVD' ($Existing + @('刷新设备', '新建模拟器…')) -Back
+                    if ($null -eq $existingChoice -or $existingChoice.Kind -eq 'Back') { return $null }
+                    if ($existingChoice.Index -lt $Existing.Count) { return $Existing[$existingChoice.Index] }
+                    if ($existingChoice.Index -ne $Existing.Count) { break }
+                    $Existing = @(Get-JobsRunnerAvds $emulator $Project | Where-Object { $_ -cmatch '^[a-zA-Z0-9_.-]+$' })
+                }
             }
         }
         $devices = @(Get-JobsAndroidDevices (Invoke-JobsAndroidTool $java $tools 'avdmanager' @('list', 'device')))
@@ -546,17 +551,14 @@ function Start-JobsRunnerAndroid {
         $env:ANDROID_HOME = $sdk
         $env:ANDROID_SDK_ROOT = $sdk
         $emulator = Join-Path $sdk 'emulator/emulator.exe'
-        $existing = @()
-        if (Test-Path -LiteralPath $emulator -PathType Leaf) { $existing = @(Get-JobsRunnerAvds $emulator $Project) }
-        $name = $null
-        if ($existing.Count -gt 0) {
-            $choice = Select-JobsRunnerChoice '选择 Android AVD' ($existing + @('创建新的 Android 模拟器')) -Back
+        while ($true) {
+            $existing = @()
+            if (Test-Path -LiteralPath $emulator -PathType Leaf) { $existing = @(Get-JobsRunnerAvds $emulator $Project) }
+            $choice = Select-JobsRunnerChoice '选择 Android AVD' ($existing + @('刷新设备', '新建模拟器…')) -Back
             if ($null -eq $choice -or $choice.Kind -eq 'Back') { return $null }
-            if ($choice.Index -lt $existing.Count) { $name = $existing[$choice.Index] }
-            else { $name = New-JobsRunnerAndroidAvd $sdk $Project $existing }
-        } else {
-            Write-JobsEnterChoiceText '尚无 Android AVD，进入内置初始化流程。'
-            $name = New-JobsRunnerAndroidAvd $sdk $Project $existing
+            if ($choice.Index -eq $existing.Count) { continue }
+            $name = if ($choice.Index -lt $existing.Count) { $existing[$choice.Index] } else { New-JobsRunnerAndroidAvd $sdk $Project $existing }
+            break
         }
         if ($null -eq $name) { return $null }
         $serial = Start-JobsAndroidAvd $sdk $name
@@ -588,14 +590,14 @@ function Select-JobsRunnerDevice {
         Write-JobsEnterChoiceText '正在读取 Flutter 运行设备……'
         $devices = @()
         try { $devices = @(Get-JobsRunnerSupportedDevices @(ConvertFrom-JobsRunnerList (Invoke-JobsRunnerTool $Flutter @('devices', '--machine') $Project)) $Project) }
-        catch { Write-JobsEnterChoiceText ('设备查询暂不可用，可重新加载或初始化 Android 模拟器：' + $_.Exception.Message) -ForegroundColor Yellow }
+        catch { Write-JobsEnterChoiceText ('设备查询暂不可用，可刷新设备或初始化 Android 模拟器：' + $_.Exception.Message) -ForegroundColor Yellow }
         $choices = @()
         foreach ($device in $devices) { $choices += [pscustomobject]@{ Kind = 'Device'; Id = [string]$device.id; Platform = [string]$device.targetPlatform; Name = ([string]$device.name + ' · ' + [string]$device.id) } }
         if ((Test-Path -LiteralPath (Join-Path $Project 'android') -PathType Container) -or (Test-Path -LiteralPath (Join-Path $Project '.android') -PathType Container)) {
             $choices += [pscustomobject]@{ Kind = 'Android'; Id = ''; Name = 'Android 模拟器（启动已有 / 缺失时初始化）' }
         }
-        $choices += [pscustomobject]@{ Kind = 'Reload'; Id = ''; Name = '重新加载设备列表' }
-        if ($devices.Count -eq 0) { Write-JobsEnterChoiceText '暂无可用设备；可连接手机、选择 Android 模拟器或重新加载。' -ForegroundColor Yellow }
+        $choices += [pscustomobject]@{ Kind = 'Reload'; Id = ''; Name = '刷新设备' }
+        if ($devices.Count -eq 0) { Write-JobsEnterChoiceText '暂无可用设备；可连接手机、选择 Android 模拟器或刷新设备。' -ForegroundColor Yellow }
         $selection = Select-JobsRunnerChoice '选择 Flutter 运行设备' @($choices | ForEach-Object { $_.Name })
         if ($null -eq $selection) { return $null }
         $choice = $choices[$selection.Index]

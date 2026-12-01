@@ -28,7 +28,7 @@ is_flutter_root() {
 resolve_entry() {
   local candidate
   for candidate in "$ENTRY_SOURCE" "$ENTRY_PATH" \
-    "$HOME/JobsCommand@SourceTree/SourceTree@MacOS/$ENTRY_NAME/$ENTRY_NAME" \
+    "$HOME/SourceTree.command/SourceTree@MacOS/$ENTRY_NAME/$ENTRY_NAME" \
     "$HOME/Documents/GitHub/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$ENTRY_NAME/$ENTRY_NAME"; do
     [[ -f "$candidate" && -x "$candidate" && -d "${candidate:A:h}/DependencyUpgrade" ]] || continue
     print -r -- "${candidate:A}"

@@ -1513,7 +1513,7 @@ is_sourcetree_runtime() {
 # 准备展示所需路径和纯文本策略，不写入文件或修改项目。
 prepare_display_context() {
   local candidate="" script_name="${SCRIPT_SOURCE:t}"
-  for candidate in "$SCRIPT_SOURCE" "$HOME/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name" "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"; do
+  for candidate in "$SCRIPT_SOURCE" "$HOME/SourceTree.command/SourceTree@MacOS/$script_name/$script_name" "$HOME/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/$script_name/$script_name"; do
     [[ -f "$candidate" ]] || continue
     SCRIPT_PATH="${candidate:A}"
     break

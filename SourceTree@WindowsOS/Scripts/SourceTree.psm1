@@ -683,11 +683,13 @@ function Find-JobsCommitNode {
     if ($env:LOCALAPPDATA) { $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs/nodejs/node.exe')) }
     if ($env:NVM_SYMLINK) { $candidates.Add((Join-Path $env:NVM_SYMLINK 'node.exe')) }
     foreach ($candidate in @($candidates | Select-Object -Unique)) {
+        if (($candidate -replace '\\','/') -match '/Cellar/node(?:@[^/]+)?/|\.app/Contents/') { continue }
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
-        $result = Invoke-JobsTool $candidate @('--version') $Repository -Quiet -AllowFailure
-        if ($result.Code -eq 0 -and $result.Text.Trim() -match '^v\d+\.') { return $candidate }
+        $probe = 'process.exit(Number(process.versions.node.split(''.'')[0]) < 20 ? 1 : 0)'
+        $result = Invoke-JobsTool $candidate @('--input-type=module','--eval',$probe) $Repository -Quiet -AllowFailure
+        if ($result.Code -eq 0) { return $candidate }
     }
-    throw '没有可用 Node.js；请安装或修复 Node 后重试，未禁用过滤器或修改配置。'
+    throw '没有可用的 Node.js 20 或更新版本；请修复稳定入口后重试，已保留本仓过滤器配置。'
 }
 # 仅修复有自有安装记录的本仓驱动；嵌入与 MacOS 相同的受控检查和真实 Git 探针。
 function Repair-JobsCommitMarkdownFilter {
@@ -728,14 +730,22 @@ function values(key, local = false) {
 function same(left, right) { return JSON.stringify(left) === JSON.stringify(right); }
 // Snapshot only this driver's repository-local fields.
 function current() { return Object.fromEntries(keys.map(key => [key, values(key, true)])); }
-// Reject symlinks and non-files before reading managed tools or documents.
-function regular(file) {
+// Permit missing manifest documents without following symlinks.
+function regular(file, allowMissing = false) {
   let cursor = path.parse(file).root;
+  let stats;
   for (const piece of file.slice(cursor.length).split(path.sep)) {
     cursor = path.join(cursor, piece);
-    if (fs.lstatSync(cursor).isSymbolicLink()) throw new Error(`保留符号链接，停止修复：${cursor}`);
+    try {
+      stats = fs.lstatSync(cursor);
+    } catch (error) {
+      if (allowMissing && ['ENOENT', 'ENOTDIR'].includes(error.code)) return false;
+      throw error;
+    }
+    if (stats.isSymbolicLink()) throw new Error(`保留符号链接，停止修复：${cursor}`);
   }
-  if (!fs.statSync(file).isFile()) throw new Error(`不是普通文件：${file}`);
+  if (!stats?.isFile()) throw new Error(`不是普通文件：${file}`);
+  return true;
 }
 // Recognize only the quoted command format emitted by the Jobs installer.
 function executable(command, mode) {
@@ -800,21 +810,36 @@ async function main() {
   const oldNode = executable(before[keys[0]][0], 'clean');
   if (executable(before[keys[1]][0], 'smudge') !== oldNode) throw new Error('clean / smudge 的 Node 路径不一致。');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, '.jobs-markdown-toc/manifest.json')));
-  const files = manifest.files;
-  if (manifest.version !== 1 || !Array.isArray(files) || !files.length || new Set(files).size !== files.length) throw new Error('目录清单无效。');
-  for (const file of files) {
+  const listedFiles = manifest.files;
+  if (manifest.version !== 1 || !Array.isArray(listedFiles) || !listedFiles.length || new Set(listedFiles).size !== listedFiles.length) throw new Error('目录清单无效。');
+  const files = [];
+  let missing = 0;
+  let inactive = 0;
+  for (const file of listedFiles) {
     if (typeof file !== 'string' || path.isAbsolute(file) || file.includes('\\') || file.split('/').some(part => !part || part === '.' || part === '..') || !/\.md$/i.test(file)) throw new Error('目录清单路径不安全。');
     const absolute = path.join(root, file);
-    regular(absolute);
+    if (!regular(absolute, true)) {
+      missing += 1;
+      continue;
+    }
     const nearest = git(['-C', path.dirname(absolute), 'rev-parse', '--show-toplevel']).stdout.toString().trim();
     if (fs.realpathSync(nearest) !== fs.realpathSync(root)) throw new Error(`清单越过独立 Git 边界：${file}`);
     const attributes = git(['check-attr', '-z', 'filter', '--', file]).stdout.toString().split('\0');
-    if (attributes[2] !== 'jobs-markdown-toc') throw new Error(`属性未登记本过滤器：${file}`);
+    const filter = attributes[2];
+    if (filter === 'unspecified' || filter === 'unset') {
+      inactive += 1;
+      continue;
+    }
+    if (filter !== 'jobs-markdown-toc') throw new Error(`文档登记了其它 filter 属性，保留配置：${file}`);
+    files.push(file);
   }
+  if (missing) console.warn(`⚠ 目录清单有 ${missing} 个路径在工作区已缺失，跳过这些路径；清单保持原样。`);
+  if (inactive) console.warn(`⚠ 目录清单有 ${inactive} 个路径当前未启用 filter 属性，跳过这些路径；属性和清单保持原样。`);
+  if (!files.length) throw new Error('目录清单中没有现存且启用本过滤器的文档，无法验证 Git 过滤器。');
   const converter = await import(pathToFileURL(path.join(root, script)));
-  const health = spawnSync(oldNode, ['--version'], { cwd: root, timeout: 10000 });
+  const health = spawnSync(oldNode, ['--input-type=module', '--eval', 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'], { cwd: root, timeout: 10000 });
   // Replace version-specific paths even while they still work, using the discovered stable entry.
-  const obsolete = /[/\\]Cellar[/\\]node[/\\]/.test(oldNode);
+  const obsolete = /[/\\]Cellar[/\\]node(?:@[^/\\]+)?[/\\]/.test(oldNode) || /\.app[/\\]Contents[/\\]/.test(oldNode);
   if (!health.error && health.status === 0 && !obsolete) { probe(files, converter); return; }
   const after = { ...before, [keys[0]]: [`${quote(node.replaceAll('\\', '/'))} ${quote(script)} clean`], [keys[1]]: [`${quote(node.replaceAll('\\', '/'))} ${quote(script)} smudge`] };
   const backup = fs.mkdtempSync(path.resolve(root, git(['rev-parse', '--git-path', 'jobs-filter-backup']).stdout.toString().trim()) + '-');
@@ -990,7 +1015,7 @@ function Find-JobsRemoteTool {
             if ($Name -eq 'winget') { [void](Invoke-JobsTool $candidate @('--info') $Directory -Quiet) }
             if ($Name -eq 'fzf') {
                 $help=(Invoke-JobsTool $candidate @('--help') $Directory -Quiet).Text
-                foreach ($flag in @('--multi','--layout','--prompt','--header')) {
+                foreach ($flag in @('--multi','--layout','--prompt','--header','--bind')) {
                     if (-not $help.Contains($flag)) { throw "fzf 缺少必要选项：$flag" }
                 }
                 Test-JobsRemoteFzfOptions $candidate
@@ -1007,8 +1032,8 @@ function Test-JobsRemoteFzfOptions {
     $saved=@{}
     foreach ($key in $keys) { $saved[$key]=[Environment]::GetEnvironmentVariable($key,'Process');Remove-Item -LiteralPath ('Env:'+$key) -ErrorAction SilentlyContinue }
     try {
-        $probe=@('jobs-fzf-option-probe' | & $Fzf --no-multi --reverse --prompt 'remote > ' --header 'probe' --filter 'jobs-fzf-option-probe')
-        if ($LASTEXITCODE -ne 0 -or $probe.Count -ne 1 -or $probe[0] -cne 'jobs-fzf-option-probe') { throw 'fzf 实际参数验证失败。' }
+        $probe=@(Invoke-JobsRemoteFzf $Fzf @('jobs-fzf-option-probe') -Filter 'jobs-fzf-option-probe')
+        if ($probe.Count -ne 1 -or $probe[0].Code -ne 0 -or @($probe[0].Rows).Count -ne 1 -or $probe[0].Rows[0] -cne 'jobs-fzf-option-probe') { throw 'fzf 实际参数验证失败。' }
     } finally {
         foreach ($key in $keys) { if ($null -eq $saved[$key]) { Remove-Item -LiteralPath ('Env:'+$key) -ErrorAction SilentlyContinue } else { [Environment]::SetEnvironmentVariable($key,$saved[$key],'Process') } }
     }
@@ -1147,8 +1172,12 @@ function Select-JobsRemoteAddress {
 }
 # 保留 fzf 原始退出码，避免将取消与执行失败混在一起。
 function Invoke-JobsRemoteFzf {
-    param([string]$Fzf,[string[]]$Rows)
-    $output=@($Rows | & $Fzf --no-multi --reverse --prompt '远程仓库 > ' --header '回车选择；Esc / Ctrl+C 取消（不复制、不打开）')
+    param([string]$Fzf,[string[]]$Rows,[string]$Filter)
+    $arguments=@('--no-multi','--layout=reverse','--height=60%','--border','--prompt','远程仓库 > ',
+        '--bind','up:up,down:down,tab:down,shift-tab:up,left:abort',
+        '--header','↑/↓ 或 Tab 选择；回车确认；← / Esc / Ctrl+C 取消')
+    if ($PSBoundParameters.ContainsKey('Filter')) { $arguments+=@('--filter',$Filter) }
+    $output=@($Rows | & $Fzf @arguments)
     [pscustomobject]@{Code=$LASTEXITCODE;Rows=$output}
 }
 # 用编码数据转交独立 PowerShell，路径不拼入可执行语句。

@@ -265,16 +265,17 @@ class InstallerMenuCompatibilityTests < Minitest::Test
   def setup
     @root = File.realpath(Dir.mktmpdir('st-menu-compat-', '/tmp'))
     @source = File.join(@root, '源用户 甲', "资料 ' $(touch NEVER)", 'JobsCommand@SourceTree')
-    @deployed = File.join(@root, '目标用户 乙', 'JobsCommand@SourceTree')
+    @deployed = File.join(@root, '目标用户 乙', 'SourceTree.command')
+    @legacy = File.join(File.dirname(@deployed), 'JobsCommand@SourceTree')
     @library = File.join(@root, 'installer.zsh')
     @template = File.join(@root, 'template.plist')
     @current = File.join(@root, 'current.plist')
     File.write(@library, File.read(SCRIPT).sub(/^main "\$@"\s*\z/, ''))
     @items = read_archive(TEMPLATE)
-    assert_equal 35, @items.length, '模板应只包含现行的 35 项仓库动作'
+    assert_equal 36, @items.length, '模板应只包含现行的 36 项仓库动作'
     @items.each do |item|
       name = File.basename(item.fetch('target'))
-      item['target'] = File.join('/Users/jobs/JobsCommand@SourceTree/SourceTree@MacOS', name, name)
+      item['target'] = File.join('/Users/模板用户/SourceTree.command/SourceTree@MacOS', name, name)
     end
     make_library(@source)
     make_library(@deployed)
@@ -340,31 +341,31 @@ class InstallerMenuCompatibilityTests < Minitest::Test
     end
   end
 
-  def run_fixture(body, preserved: false, source: @source, deployed: @deployed, output: 'merged.plist')
+  def run_fixture(body, source: @source, deployed: @deployed, output: 'merged.plist', input: '')
     result_file = File.join(@root, output)
     environment = {
       'HOME' => File.dirname(deployed), 'TMPDIR' => @root,
-      'ST_SOURCE' => source, 'ST_DEPLOYED' => deployed,
+      'ST_SOURCE' => source, 'ST_DEPLOYED' => deployed, 'ST_LEGACY' => @legacy,
       'ST_TEMPLATE' => @template, 'ST_CURRENT' => @current,
-      'ST_PRESERVED' => preserved ? '1' : '0', 'ST_OUTPUT' => result_file,
+      'ST_OUTPUT' => result_file,
       'ST_LOG' => File.join(@root, 'merge.log'), 'ST_TRACE' => File.join(@root, 'wrapper.trace')
     }
     body = <<~ZSH
       source #{@library.shellescape}
       SOURCE_PACKAGE_ROOT="$ST_SOURCE"
-      SOURCE_PACKAGE_NAME=JobsCommand@SourceTree
-      HOME_PACKAGE_ROOT="$ST_DEPLOYED"
+      LEGACY_HOME_PACKAGE_ROOT="$ST_LEGACY"
+      BACKUP_PACKAGE_ROOT="$ST_SOURCE"
+      DEPLOY_TARGET_PACKAGE="$ST_DEPLOYED"
       DEPLOYED_PACKAGE_ROOT="$ST_DEPLOYED"
       LOCAL_ACTIONS_PLIST="$ST_TEMPLATE"
       TARGET_ACTIONS_PLIST="$ST_CURRENT"
-      PRESERVED_EXISTING_PACKAGE="$ST_PRESERVED"
       PLAIN_OUTPUT=1
       RUNTIME_INITIALIZED=1
       LOG_FILE="$ST_LOG"
       : > "$LOG_FILE"
       #{body}
     ZSH
-    out, err, result = Open3.capture3(environment, '/bin/zsh', '-f', '-c', body)
+    out, err, result = Open3.capture3(environment, '/bin/zsh', '-f', '-c', body, stdin_data: input)
     [out, err, result, result_file]
   end
 
@@ -397,42 +398,144 @@ class InstallerMenuCompatibilityTests < Minitest::Test
     assert_equal expected.sort, items.map { |item| item.fetch('target') }.sort
   end
 
+  def test_release_destination_uses_the_runtime_basename_independently_of_the_source
+    out, err, result, = run_fixture(<<~'ZSH', input: "\n")
+      read() {
+        print -r -- "$2"
+        builtin read "$@"
+      }
+      ask_deploy_target_package
+      print -r -- "$DEPLOY_TARGET_PACKAGE"
+      build_deploy_target_package_path "$HOME/含 空格"
+      build_deploy_target_package_path "~/SourceTree.command"
+      build_deploy_target_package_path "~/custom/JobsCommand@SourceTree"
+    ZSH
+    assert result.success?, out + err
+    assert_equal 1, out.scan("直接回车使用 #{@deployed}").length
+    assert_equal [@deployed, File.join(File.dirname(@deployed), '含 空格', 'SourceTree.command'),
+                  @deployed, File.join(File.dirname(@deployed), 'custom', 'JobsCommand@SourceTree')], out.lines.last(4).map(&:chomp)
+  end
+
+  def test_existing_runtime_prompts_once_and_requires_exact_uppercase_yes
+    { "\n" => false, "yes\n" => false, " YES\n" => false, "YES \n" => false, "YES\n" => true }.each do |input, replaces|
+      out, err, result, = run_fixture(<<~'ZSH', input: input)
+        read() {
+          print -r -- "$2"
+          builtin read "$@"
+        }
+        if confirm_replace_existing_package; then
+          print -r -- replace
+        else
+          print -r -- keep
+        fi
+      ZSH
+      assert result.success?, out + err
+      assert_equal 1, out.scan('直接回车保留现有库').length
+      assert_equal 1, out.scan('全大写 YES').length
+      assert_equal(replaces ? "replace\n" : "keep\n", out.lines.last)
+    end
+  end
+
   def test_two_user_homes_retarget_foreign_template_to_complete_deployed_library
     ['本机 用户', '另一台 访客'].each_with_index do |username, index|
-      deployed = File.join(@root, 'Users', username, 'JobsCommand@SourceTree')
+      deployed = File.join(@root, 'Users', username, 'SourceTree.command')
       make_library(deployed)
       out, err, result, output = run_merge(deployed: deployed, output: "machine-#{index}.plist")
       assert result.success?, out + err
       assert_managed_root(read_archive(output), deployed)
-      refute_includes out + err, '改用当前源库'
       refute File.exist?(File.join(@root, 'NEVER'))
     end
   end
 
-  def test_only_explicitly_preserved_incomplete_target_can_fall_back_to_healthy_source
-    missing = action_path(@deployed, File.basename(@items.first.fetch('target')))
+  def test_incomplete_deployed_library_rejects_without_falling_back_to_healthy_backup
+    name = File.basename(@items.last.fetch('target'))
+    missing = action_path(@deployed, name)
     FileUtils.rm(missing)
-    out, err, result, output = run_merge(output: 'without-preserve.plist')
+    assert File.executable?(action_path(@source, name))
+    before = File.binread(@current)
+    out, err, result, output = run_merge
     refute result.success?, out + err
     refute File.exist?(output)
     assert_includes out + err, '运行库校验失败'
-
-    out, err, result, output = run_merge(preserved: true, output: 'preserved.plist')
-    assert result.success?, out + err
-    assert_managed_root(read_archive(output), @source)
-    assert_includes out + err, '已保留旧库，菜单改用当前源库'
-    refute File.exist?(missing), '菜单回退不应修补或替换用户保留的旧库'
+    assert_includes out + err, missing
+    assert_equal before, File.binread(@current)
   end
 
-  def test_incomplete_source_and_target_reject_without_writing_output
-    name = File.basename(@items.last.fetch('target'))
-    [@source, @deployed].each { |root| FileUtils.rm(action_path(root, name)) }
-    before = File.binread(@current)
-    out, err, result, output = run_merge(preserved: true)
+  def test_backup_library_cannot_be_selected_as_a_deployment_or_menu_target
+    ['ensure_deploy_target_is_safe', 'merge_actions_preserving_titles "$ST_OUTPUT"'].each do |body|
+      out, err, result, output = run_fixture(body, deployed: @source)
+      refute result.success?, out + err
+      assert_includes out + err, '备份'
+      refute File.exist?(output)
+    end
+  end
+
+  def test_runtime_entry_symlink_into_backup_is_rejected
+    name = File.basename(@items.first.fetch('target'))
+    entry = action_path(@deployed, name)
+    FileUtils.rm(entry)
+    File.symlink(action_path(@source, name), entry)
+    out, err, result, output = run_merge
     refute result.success?, out + err
+    assert_includes out + err, '脚本指向备份目录'
     refute File.exist?(output)
-    assert_includes out + err, '当前源库也无法使用'
-    assert_equal before, File.binread(@current)
+  end
+
+  def test_actions_already_bound_to_backup_retarget_with_existing_fields
+    current = rebase(@items, @source)
+    current.first['name'] = '🔧自定义标题'
+    custom_name = '日常工具.command'
+    backup_script = File.join(@source, '用户工具', custom_name)
+    deployed_script = File.join(@deployed, '用户工具', custom_name)
+    [backup_script, deployed_script].each do |file|
+      FileUtils.mkdir_p(File.dirname(file))
+      File.write(file, "#!/bin/zsh\nexit 0\n")
+      File.chmod(0o755, file)
+    end
+    custom_action = current.first.merge('target' => backup_script, 'name' => '🔧日常工具', 'shortcutKeyCode' => 19)
+    write_archive(@current, current + [custom_action])
+    out, err, result, output = run_merge
+    assert result.success?, out + err
+    items = read_archive(output)
+    migrated = items.find { |item| File.basename(item.fetch('target')) == File.basename(current.first.fetch('target')) }
+    assert_equal current.first.merge('target' => action_path(@deployed, File.basename(current.first.fetch('target')))), migrated
+    assert_equal custom_action.merge('target' => deployed_script), items.last
+    assert items.none? { |item| item.fetch('target').start_with?(@source + '/') }
+
+    FileUtils.rm(deployed_script)
+    out, err, result, output = run_merge(output: 'missing-extra.plist')
+    refute result.success?, out + err
+    assert_includes out + err, '自定义动作无法关联运行库'
+    refute File.exist?(output)
+  end
+
+  def test_extra_action_from_legacy_runtime_keeps_its_relative_path_and_fields
+    current = rebase(@items, @legacy)
+    extra_path = File.join('custom tools', 'tool.command')
+    entry = File.join(@deployed, extra_path)
+    FileUtils.mkdir_p(File.dirname(entry))
+    File.write(entry, "#!/bin/zsh\nexit 0\n")
+    File.chmod(0o755, entry)
+    custom = current.first.merge('target' => File.join(@legacy, extra_path), 'name' => '🔧本机动作')
+    write_archive(@current, current + [custom])
+
+    out, err, result, output = run_merge
+    assert result.success?, out + err
+    items = read_archive(output)
+    assert_managed_root(items[0...-1], @deployed)
+    assert_equal custom.merge('target' => entry), items.last
+  end
+
+  def test_unrelated_custom_action_under_a_same_named_folder_keeps_its_target
+    current = rebase(@items, @deployed)
+    basename = File.basename(current.first.fetch('target'))
+    external = File.join(@root, 'extra', 'SourceTree.command', basename)
+    custom = current.first.merge('target' => external, 'name' => '🔧独立动作')
+    write_archive(@current, current + [custom])
+
+    out, err, result, output = run_merge
+    assert result.success?, out + err
+    assert_equal custom, read_archive(output).last
   end
 
   def test_directories_and_nonexecutable_files_are_rejected_as_action_scripts

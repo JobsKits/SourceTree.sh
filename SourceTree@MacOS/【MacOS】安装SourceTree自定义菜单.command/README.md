@@ -22,7 +22,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-先发送 `JobsCommand@SourceTree` 脚本库，再维护 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 `actions.plist`。安装时按稳定脚本路径合并动作，应用 CocoaPods 组的固定标题，保留当前用户的其它标题、快捷键、显示设置及额外动作；所有覆盖都有可恢复备份。
+先释放脚本库到 `~/SourceTree.command`，再维护 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 `actions.plist`。安装时按稳定脚本路径合并动作，应用 CocoaPods 组的固定标题，保留当前用户的其它标题、快捷键、显示设置及额外动作。覆盖前保存可恢复备份。
 
 安装只使用当前用户可写的目录和配置，不需要管理员身份。普通账户或访客账户应直接运行，不使用 `sudo`；目录被系统限制写入时会按实际失败原因停止。
 
@@ -61,13 +61,13 @@
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、发送脚本库 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-1、输入或拖入目标父目录，回车默认当前用户家目录；输入同名 `JobsCommand@SourceTree` 路径时作为最终目录。
+1、目标提示显示完整的默认路径，直接回车使用 `~/SourceTree.command`。输入父目录时在其中创建 `SourceTree.command`。也可直接输入完整的 `SourceTree.command` 目录，或显式指定旧版同名 `JobsCommand@SourceTree` 自定义运行库路径。
 
-2、目标已存在时回车保留并继续安装菜单；输入全大写 `YES`（区分大小写）并回车，才把旧目录移到同级 `JobsCommand@SourceTree.bak.年月日_时分秒.PID` 并替换。
+2、目标已存在时只显示一次选择提示「直接回车保留现有库，或输入全大写 YES 后回车，备份并替换」。只有精确输入 `YES` 才覆盖，旧目录移到同级 `<目标目录名>.bak.年月日_时分秒.PID`，其他输入保留现有库。
 
-保留旧目标库时会校验全部菜单动作是否为普通、可执行脚本；若旧库缺失或不可用，且当前源库全部通过校验，菜单整组改用源库，同时保留旧目标目录并提示源库路径必须继续有效。源库也不健康时停止，不混用两个版本。明确选择替换的目标库校验失败时停止，不自动改用其它位置。
+菜单动作统一校验实际运行库中的普通、可执行脚本。运行库缺文件、权限不足或脚本链接到 JobsGenesis 备份库时，安装在预检阶段停止，保留现有菜单。修复运行库后重试，或按上一条确认备份替换运行库。
 
-3、源目标相同则跳过复制；目标位于源目录内或为符号链接时停止。路径按已有祖先目录解析，防止通过软链接造成递归复制。
+3、从已安装运行库启动且源目标相同时跳过复制。JobsGenesis 备份库、源目录的子目录或不合格的目标链接会被拒绝。路径按已有祖先目录解析，防止通过软链接造成递归复制。
 
 4、复制前显示工作树与 Git 元数据的本地来源、暂存目标。普通 `.git/` 与子模块 `.git` 指针两种源布局均支持，工作树和元数据中的运行时 socket 在生成清单时排除。子 Git 的真实元数据复制为目标独立 `.git`，直接通过配置文件路径去掉暂存 `.git/config` 和已有 `.git/config.worktree` 中的全部 `core.worktree`；未设置此键属于正常情况，其它清理失败会停止。随后核对工作树根目录、HEAD 对象及只读 Git 状态；本次校验命令临时禁用 fsmonitor，避免在暂存副本启动监控器，源与目标配置均不因此修改。共享对象的 linked worktree 或使用非空 `objects/info/alternates` 的仓库会停止发送，不替换目标；先建立完整独立克隆再部署。
 
@@ -81,7 +81,7 @@
 | Sourcetree → 脚本包 | 将当前用户配置完整回收到等位包 |
 | 取消 / Esc | 不覆盖菜单文件 |
 
-安装方向使用 macOS 原生 Foundation 解档与重新归档，合并失败、重复目标、受管脚本缺失或不可执行会停止。旧 `SourceTree.command` 库路径及旧终端 Pod Install 路径转换为现有入口。同路径匹配后将脚本目标、仓库参数及动作类型与脚本包对齐。默认指向家目录运行库；指定其它发送目录后指向实际目标库。
+安装方向使用 macOS 原生 Foundation 解档与重新归档，合并失败、重复目标或脚本校验失败会停止。旧 `~/JobsCommand@SourceTree`、旧 `MacOS/` 目录及旧终端 Pod Install 路径转换为现有入口。同路径匹配后将脚本目标、仓库参数及动作类型与脚本包对齐。已关联旧运行库或备份库的额外自定义动作按相对路径迁到运行库，保留其标题、快捷键和其它设置。默认指向 `~/SourceTree.command/SourceTree@MacOS`，指定其它发送目录后指向实际目标库。
 
 菜单按稳定脚本路径连续排列成以下七组，标题修改不影响归类；额外动作保留原有相对顺序，排在受管动作之后。不增加可点击的分类占位项。下载配置和运行授权保留为独立脚本，安装时按脚本名从旧模板及当前菜单中排除，不再挂载。
 
@@ -97,7 +97,7 @@
 | 6 | 打包 | APK（Flutter.Android）→ iPA（Flutter.iOS）→ HAP+APP（Flutter.ohos）→ iPA（iOS 原生） |
 | 7 | 工具 | edgetunnel 升级 → 魔法简历 |
 
-体检菜单显示为 `🏥Flutter项目体检`，去掉标题末尾的 `.`；脚本文件名不变。模板提供 35 个仓库动作，下载配置、运行授权和菜单安装器不作为仓库动作挂载。
+体检菜单显示为 `🏥Flutter项目体检`，去掉标题末尾的 `.`；脚本文件名不变。模板提供 36 个仓库动作，下载配置、运行授权和菜单安装器不作为仓库动作挂载。
 
 安装脚本与模板登记四个 CocoaPods 仓库动作，均使用 `$REPO`，旧模板安装时补齐缺项。[终端 Pod Update](<../【MacOS@SourceTree】🫘打开终端运行Pod Update.command/README.md>) 打开独立 Terminal，显示更新范围后按回车执行。[Sourcetree 内 Pod Update](<../【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command/README.md>) 由 Sourcetree 动作直接运行并显示完整输出。
 
@@ -111,9 +111,9 @@
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、同步和重载 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-参与同步的等位包为当前库、当前用户家目录中的运行库、JobsGenesis 中的备份库，以及本次发送的目标库；仅同步实际存在的安装器目录。
+参与同步的等位包为当前库、`~/SourceTree.command` 运行库、JobsGenesis 中的 `JobsCommand@SourceTree` 备份库，以及本次发送的目标库。只同步实际存在的安装器目录。
 
-写入用户配置前先静默预检菜单；失败时不退出 Sourcetree、不覆盖配置。预检通过后正常退出正在运行的 Sourcetree，等它保存最新配置，再重新合并并报告一次实际运行库及必要的整组回退说明；不强制终止。退出失败则不覆盖文件；退出后的最终合并失败会重新打开原应用并保留配置。安装成功后重新打开并检查进程运行。应用原本未运行时不主动启动。每个目标覆盖前生成 `actions.plist.bak.年月日_时分秒.PID`；内容一致为成功的无操作，复制失败会停止而不会继续报成功。
+写入用户配置前先静默预检菜单。预检失败时保留正在运行的 Sourcetree 和当前配置。预检通过后正常退出 Sourcetree，等它保存最新配置，再重新合并并报告一次实际运行库。退出失败则保留配置，最终合并失败时重新打开原应用。安装成功后重新打开并检查进程运行。应用原本未运行时保持关闭。每个目标覆盖前生成 `actions.plist.bak.年月日_时分秒.PID`；内容一致时跳过写入，复制失败时停止。
 
 ## <span id="jobs-toc-heading-6" data-jobs-toc="v2">五、依赖、风险与日志 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
@@ -131,9 +131,11 @@
 
 [安装器复制回归](../Tests/InstallerGitCopy.Tests.rb/InstallerGitCopy.Tests.rb) 使用临时 Unix socket 和真实临时 Git 仓库，覆盖独立 `.git/`、外置 gitdir 指针、同名普通文件、特殊字符路径、文件属性与链接保留、只读校验、成功替换前备份，以及普通文件不可读或提取失败时的失败传播和旧目标保护。测试不操作真实运行库或菜单。
 
-[菜单跨机兼容回归](../Tests/InstallerMenuCompatibility.Tests.rb/InstallerMenuCompatibility.Tests.rb) 使用不同临时用户目录和假可执行脚本，验证模板路径迁移、旧运行库整组回退、无效源库拒绝、用户设置保留、重装幂等，以及应用运行 / 未运行时报告只出现一次。复制回归另验证 socket 提示无原始 tar 噪声、诊断末尾缺换行时输出仍分行、临时清单回收。另一台 Mac 的具体系统与文件权限仍需用当前主入口实机复测，本机夹具不代替异机验收。
+[菜单跨机兼容回归](../Tests/InstallerMenuCompatibility.Tests.rb/InstallerMenuCompatibility.Tests.rb) 使用不同临时用户目录和假可执行脚本，验证备份路径迁移、目标不完整时保留当前配置、备份目录与指向备份的脚本链接拒绝、用户设置保留、重装幂等，以及应用运行 / 未运行时报告只出现一次。复制回归另验证 socket 提示无原始 tar 噪声、诊断末尾缺换行时输出仍分行、临时清单回收。
 
 本机含真实 fsmonitor socket 的源库也已在私有临时目录完成工作树和 Git 元数据复制；目标 HEAD 与源一致，独立工作树及只读状态可读取，源配置、索引、socket 和真实菜单未变。该检查没有整体替换实际运行库。
+
+2026-11-29 已将本机 36 项菜单目标迁到 `~/SourceTree.command/SourceTree@MacOS/`。Sourcetree 正常退出时保存窗口，迁移前备份原归档，候选及写入后归档核对均只改变目标路径。应用重开后磁盘读回仍通过，36 项入口均可执行。旧 `~/JobsCommand@SourceTree` 工作树保留作回退。
 
 远程地址动作的临时库验证覆盖缺项补齐、用户标题 / 快捷键 / 窗口设置及额外动作保留、仓库参数与动作类型校正、重复安装语义幂等、重复目标和不可执行脚本拒绝。
 

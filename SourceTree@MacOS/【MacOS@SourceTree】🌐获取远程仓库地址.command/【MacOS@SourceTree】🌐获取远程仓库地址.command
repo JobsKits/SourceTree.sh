@@ -895,7 +895,7 @@ resolve_script_path() {
     "$SCRIPT_INVOKED_PATH" \
     "${PWD}/${script_source}" \
     "${PWD}/${SCRIPT_INVOKED_PATH}" \
-    "${HOME}/JobsCommand@SourceTree/SourceTree@MacOS/${script_name}/${script_name}" \
+    "${HOME}/SourceTree.command/SourceTree@MacOS/${script_name}/${script_name}" \
     "${HOME}/Documents/Github/JobsGenesis/JobsCommand@SourceTree/SourceTree@MacOS/${script_name}/${script_name}"; do
     [[ -n "$candidate" && "${candidate:t}" == "$script_name" && -f "$candidate" ]] || continue
     if (cd "${candidate:h}" 2>/dev/null && printf "%s/%s\n" "$(pwd -P)" "${candidate:t}"); then
