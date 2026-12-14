@@ -1271,7 +1271,7 @@ jobs_fzf_probe() {
   jobs_fzf_bounded_probe /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND "$candidate" --version >/dev/null 2>&1 || return 1
   output="$(print -r -- "P"$'\t'"$probe" | jobs_fzf_bounded_probe /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$candidate" --filter="$probe" --delimiter=$'\t' --with-nth=2.. --no-multi --layout=reverse --height=60% --border \
-      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left --header='↑/↓ 选择；回车确认；← 返回上一层；Esc / Ctrl+C 取消')" || result=$?
+      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header='↑/↓ 选择；回车确认；← 返回上一层；Esc / Ctrl+C 取消')" || result=$?
   (( result == 0 )) && [[ "${output##*$'\n'}" == P$'\t'"$probe" ]]
 }
 # 按已有来源查找健康选择器，保留用户已经选定的工具。
@@ -2409,7 +2409,7 @@ fzf_pick_row() {
   local heading="$1" parent="${2:-0}" row="" answer="" pick_status=0 header='↑/↓ 选择；输入即筛选；Esc 取消'
   local -a lines=() navigation=()
   if [[ "$parent" == 1 ]]; then
-    navigation=(--expect=left)
+    navigation=(--expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left)
     header+='；← 返回上一层'
   fi
   for row in "${ROWS[@]}"; do
@@ -2434,7 +2434,12 @@ fzf_pick_row() {
       --delimiter=$'\t' --with-nth=2.. --prompt="${heading}› " --header="$header" "${navigation[@]}" 2>> "$LOG_FILE")"
     pick_status=$?
   fi
-  if [[ "$parent" == 1 && "${answer%%$'\n'*}" == left ]]; then
+  if [[ "$parent" == 1 && "${answer%%$'\n'*}" == (left|shift-left|alt-left|ctrl-left|alt-shift-left|ctrl-shift-left|ctrl-alt-left|ctrl-alt-shift-left) ]]; then
+    local queued_key=''
+    # 退页后必须重新按键，避免将离开页排队的回车交给上一页。
+    if [[ -t 0 || -t 2 ]]; then
+      while IFS= read -sk 1 -t 0.15 queued_key 2>/dev/null; do :; done
+    fi
     REPLY=__back__
     return 0
   fi
@@ -2505,15 +2510,49 @@ simulator_name_for() {
   [[ -n "$name" ]] || return 1
   REPLY="$name"
 }
+# 左方向键结束当前编辑，并将返回动作与字符串输入分开。
+jobs_config_back_widget() {
+  config_back=1
+  BUFFER=''
+  # 页切换前清掉已排队的按键，上一页只接受返回后重新按下的键。
+  local pending_key=''
+  while IFS= read -sk 1 -t 0.15 pending_key 2>/dev/null; do
+    :
+  done
+  zle accept-line
+}
+# 仅读取配置页；专用键位不改动用户的默认绑定。
+jobs_read_config_line() {
+  local KEYTIMEOUT=30 sequence=''
+  local prompt="$1" answer='' config_back=0 read_result=0
+  if [[ -t 0 ]]; then
+    zle -N jobs_config_back_widget
+    bindkey -N jobs-config-line emacs
+    for sequence in $'\e[D' $'\eOD' $'\e\e[D' $'\e\eOD' $'\e[1;'{2..8}D; do
+      bindkey -M jobs-config-line "$sequence" jobs_config_back_widget || { read_result=1; break; }
+    done
+    (( read_result != 0 )) || vared -e -M jobs-config-line -m jobs-config-line -p "${prompt//\%/%%}" answer || read_result=$?
+    bindkey -D jobs-config-line
+    (( config_back == 0 )) || return 10
+    (( read_result == 0 )) || return 1
+  else
+    IFS= read -r "answer?$prompt" || return 1
+  fi
+  REPLY="$answer"
+}
 # 型号与系统分别列出：先按“有无可搭配系统”推荐型号，再只列匹配该型号的系统。
 create_simulator() {
   local table="" type_id="" runtime_id="" type_name="" runtime_name="" simulator_name=""
-  local simulator_id="" answer="" row="" output="$LOG_FILE.create" create_status=0
+  local simulator_id="" row="" output="$LOG_FILE.create" create_status=0
+  local type_count=0 runtime_count=0 confirmation=0 back_target=""
+  local -a runtime_rows=()
   while true; do
     table="$(json_helper preferred-types "$LOG_FILE.simulators.json" "$(/usr/bin/uname -m)")" || die '无法解析模拟器型号。'
     ROWS=("${(@f)table}")
     [[ -n "$table" ]] || die 'Xcode 没有可用 iPhone 型号。'
-    select_row '选择模拟器设备型号：' || return 1
+    type_count=${#ROWS}
+    select_row '选择模拟器设备型号：' 1 || return 1
+    [[ "$REPLY" != __back__ ]] || return 10
     type_id="$REPLY"
     type_name=""
     for row in "${ROWS[@]}"; do
@@ -2534,21 +2573,44 @@ create_simulator() {
       confirm_simulator_reselection || return 1
       continue
     fi
-    select_row '选择 iOS 系统版本（已按所选型号匹配排序）：' || return 1
-    runtime_id="$REPLY"
-    runtime_name=""
-    for row in "${ROWS[@]}"; do
-      if [[ "${row%%$'\t'*}" == "$runtime_id" ]]; then
-        runtime_name="${row#*$'\t'}"
-        break
+    runtime_rows=("${ROWS[@]}")
+    runtime_count=${#runtime_rows}
+    while true; do
+      ROWS=("${runtime_rows[@]}")
+      select_row '选择 iOS 系统版本（已按所选型号匹配排序）：' 1 || return 1
+      [[ "$REPLY" != __back__ ]] || break
+      runtime_id="$REPLY"
+      runtime_name=""
+      for row in "${ROWS[@]}"; do
+        if [[ "${row%%$'\t'*}" == "$runtime_id" ]]; then
+          runtime_name="${row#*$'\t'}"
+          break
+        fi
+      done
+      simulator_name_for "$type_name" || die '无法确认唯一的模拟器名称。'
+      simulator_name="$REPLY"
+      log "将创建模拟器：$type_name / $runtime_name"
+      log "➤ 新名称：$simulator_name"
+      if (( runtime_count > 1 )); then
+        back_target='系统版本'
+      elif (( type_count > 1 )); then
+        back_target='模拟器型号'
+      else
+        back_target='模拟器列表'
       fi
+      confirmation=0
+      jobs_read_config_line "$(jobs_prompt_render "回车创建并启动；← 返回${back_target}；非空取消：")" || confirmation=$?
+      if (( confirmation == 10 )); then
+        case "$back_target" in
+          系统版本) continue ;;
+          模拟器型号) break ;;
+          模拟器列表) return 10 ;;
+        esac
+      fi
+      (( confirmation == 0 )) && [[ -z "$REPLY" ]] || return 1
+      break
     done
-    simulator_name_for "$type_name" || die '无法确认唯一的模拟器名称。'
-    simulator_name="$REPLY"
-    log "将创建模拟器：$type_name / $runtime_name"
-    log "➤ 新名称：$simulator_name"
-    IFS= read -r "answer?$(jobs_prompt_render '回车创建并启动；非空取消：')" || return 1
-    [[ -z "$answer" ]] || return 1
+    (( confirmation == 0 )) && [[ "$REPLY" != __back__ ]] || continue
     create_status=0
     run_bounded 45 "$output" /usr/bin/xcrun simctl create "$simulator_name" "$type_id" "$runtime_id" || create_status=$?
     simulator_id="$(/bin/cat "$output" 2>/dev/null)"
@@ -2629,13 +2691,17 @@ select_ios_simulator() {
     case "$REPLY" in
       __refresh__:device) continue ;;
       __back__) return 1 ;;
+      create)
+        local create_result=0
+        create_simulator || create_result=$?
+        (( create_result == 10 )) && continue
+        (( create_result == 0 )) || return "$create_result"
+        simulator_id="$REPLY"
+        break
+        ;;
       *) simulator_id="$REPLY"; break ;;
     esac
   done
-  if [[ "$simulator_id" == create ]]; then
-    create_simulator || return 1
-    simulator_id="$REPLY"
-  fi
   /usr/bin/xcrun simctl boot "$simulator_id" > "$LOG_FILE.boot" 2>&1 || {
     /usr/bin/xcrun simctl list devices booted | /usr/bin/grep -Fq "$simulator_id" || die "模拟器启动失败：$LOG_FILE.boot"
   }
@@ -2735,8 +2801,9 @@ create_android_avd_command() {
 }
 # 型号 → 系统 → 确认分层返回，写入只发生在最终确认之后。
 create_android_emulator() {
-  local output="$LOG_FILE.android-models" table="" models="" model="" image="" abi="" answer="" avd="" row="" avd_home=""
-  local -a packages=()
+  local output="$LOG_FILE.android-models" table="" models="" model="" image="" abi="" avd="" row="" avd_home=""
+  local source_mode='' confirmation=0 back_target=''
+  local -a packages=() remote_rows=()
   [[ -x "$ANDROID_RUN_AVDMANAGER" ]] || { log '⚠ 缺少 avdmanager，请先在 Android Studio 安装 Android SDK Command-line Tools（含可用 Java），再重试。'; return 1; }
   run_bounded 45 "$output" "$ANDROID_RUN_AVDMANAGER" list device || { log "⚠ 读取 Android 型号失败，请检查 Java / Command-line Tools：$output"; return 1; }
   models="$(/usr/bin/awk '
@@ -2752,28 +2819,41 @@ create_android_emulator() {
     *) log '⚠ 当前主机架构不支持此 Android 模拟器初始化流程。'; return 1 ;;
   esac
   while true; do
-    ROWS=("${(@f)models}" $'__back__\t返回 Flutter 设备列表')
+    ROWS=("${(@f)models}" $'__back__\t返回 Android 模拟器列表')
     select_row '选择 Android 模拟器型号：' 1 || return 1
-    [[ "$REPLY" != __back__ ]] || return 1
+    [[ "$REPLY" != __back__ ]] || return 10
     model="$REPLY"
+    source_mode=local
     while true; do
-      table="$(android_image_rows "$abi")"
-      ROWS=()
-      [[ -z "$table" ]] || ROWS=("${(@f)table}")
-      ROWS+=($'__download__\t从 Google 官方源选择其它系统镜像' $'__back__\t返回型号选择')
-      select_row '选择 Android 系统镜像：' 1 || return 1
-      [[ "$REPLY" != __back__ ]] || break
-      image="$REPLY"
-      if [[ "$image" == __download__ ]]; then
+      if [[ "$source_mode" == local ]]; then
+        table="$(android_image_rows "$abi")"
+        ROWS=()
+        [[ -z "$table" ]] || ROWS=("${(@f)table}")
+        ROWS+=($'__download__\t从 Google 官方源选择其它系统镜像' $'__back__\t返回型号选择')
+        select_row '选择 Android 系统镜像：' 1 || return 1
+        [[ "$REPLY" != __back__ ]] || break
+        image="$REPLY"
+      fi
+      if [[ "$source_mode" == local && "$image" == __download__ ]]; then
         [[ -x "$ANDROID_RUN_SDKMANAGER" ]] || { log '⚠ 缺少 sdkmanager，无法读取官方镜像。'; return 1; }
         log '➤ 从 Google Android SDK Repository 查询稳定系统镜像：https://dl.google.com/android/repository/'
         run_bounded 90 "$LOG_FILE.android-images" "$ANDROID_RUN_SDKMANAGER" --sdk_root="$ANDROID_RUN_SDK" --list --channel=0 || { log "⚠ 镜像清单查询失败：$LOG_FILE.android-images"; return 1; }
         table="$(/usr/bin/awk -F '|' -v abi="$abi" '{ p=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", p); if (p ~ ("^system-images;android-[0-9]+(\\.[0-9]+)?(-ext[0-9]+)?;(google_apis|google_apis_playstore|default);" abi "$")) print p "\t" p }' "$LOG_FILE.android-images" | /usr/bin/sort -u)"
         [[ -n "$table" ]] || { log "⚠ 官方清单没有匹配 $abi 的稳定手机 / 平板镜像。"; continue; }
-        ROWS=("${(@f)table}" $'__back__\t返回系统镜像选择')
+        remote_rows=("${(@f)table}" $'__back__\t返回系统镜像选择')
+        source_mode=remote
+      fi
+      if [[ "$source_mode" == remote ]]; then
+        ROWS=("${remote_rows[@]}")
         select_row '选择要下载的 Android 系统镜像：' 1 || return 1
-        [[ "$REPLY" != __back__ ]] || continue
+        if [[ "$REPLY" == __back__ ]]; then
+          source_mode=local
+          continue
+        fi
         image="$REPLY"
+        back_target='下载镜像列表'
+      else
+        back_target='系统镜像列表'
       fi
       packages=()
       [[ -f "$ANDROID_RUN_SDK/${(j:/:)${(s:;:)image}}/system.img" ]] || packages+=("$image")
@@ -2783,9 +2863,15 @@ create_android_emulator() {
       avd_home="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-${ANDROID_EMULATOR_HOME:-$HOME/.android}}/avd}"
       log "将新建：$avd / $model / $image"
       (( ${#packages} == 0 )) || log "确认后下载：${(j:、:)packages}；目标：$ANDROID_RUN_SDK"
-      IFS= read -r "answer?$(jobs_prompt_render '回车确认下载所需组件并创建；b 返回系统选择；其它输入取消：')" || return 1
-      [[ "$answer" != b ]] || continue
-      [[ -z "$answer" ]] || return 1
+      confirmation=0
+      jobs_read_config_line "$(jobs_prompt_render "回车确认下载所需组件并创建；← 返回${back_target}；b 返回系统选择；其它输入取消：")" || confirmation=$?
+      (( confirmation == 10 )) && continue
+      (( confirmation == 0 )) || return 1
+      if [[ "$REPLY" == b ]]; then
+        source_mode=local
+        continue
+      fi
+      [[ -z "$REPLY" ]] || return 1
       install_android_packages "${packages[@]}" || return 1
       [[ -x "$ANDROID_RUN_EMULATOR" && -x "$ANDROID_RUN_ADB" && -f "$ANDROID_RUN_SDK/${(j:/:)${(s:;:)image}}/system.img" ]] || { log '✖ Android 组件安装后复检失败，未创建设备。'; return 1; }
       read_android_avds || return 1
@@ -2850,13 +2936,17 @@ start_android_emulator() {
     case "$REPLY" in
       __refresh__:device) continue ;;
       __back__) return 1 ;;
+      __create__)
+        local create_result=0
+        create_android_emulator || create_result=$?
+        (( create_result == 10 )) && continue
+        (( create_result == 0 )) || return "$create_result"
+        avd="$REPLY"
+        break
+        ;;
       *) avd="$REPLY"; break ;;
     esac
   done
-  if [[ "$avd" == __create__ ]]; then
-    create_android_emulator || return 1
-    avd="$REPLY"
-  fi
   run_bounded 20 "$LOG_FILE.emulator-version" "$ANDROID_RUN_EMULATOR" -version || { log "⚠ emulator 不可用：$LOG_FILE.emulator-version"; return 1; }
   if [[ ! -x "$ANDROID_RUN_ADB" ]]; then
     IFS= read -r "answer?$(jobs_prompt_render '缺少 platform-tools，按回车下载到当前 SDK，输入其它内容或按 Ctrl+C 取消：')" || return 1

@@ -2680,7 +2680,7 @@ jobs_fzf_probe() {
   fi
   output="$(print -r -- "P"$'\t'"$probe" | jobs_fzf_bounded_probe /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$candidate" --filter="$probe" --delimiter=$'\t' --with-nth=2.. --no-multi --sync --print-query --layout=reverse --height=60% --border \
-      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left --header='↑/↓ 选择；回车确认；← 返回上一层；Esc / Ctrl+C 取消')" || result=$?
+      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header='↑/↓ 选择；回车确认；← 返回上一层；Esc / Ctrl+C 取消')" || result=$?
   (( result == 0 )) && [[ "${output##*$'\n'}" == P$'\t'"$probe" ]]
 }
 # 从当前进程和常见安装位置复用真正健康的 fzf，不重复安装。
@@ -2769,14 +2769,19 @@ jobs_fzf_pick() {
   done
   selected="$(print -rl -- "${menu[@]}" | /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$JOBS_FZF_BIN" --no-multi --sync --print-query --query="$JOBS_FZF_QUERY" --layout=reverse --height=60% --border --delimiter=$'\t' --with-nth=2.. --prompt="$title > " \
-      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left --header="$header")" || result=$?
+      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header="$header")" || result=$?
   if [[ "$selected" == *$'\n'* ]]; then
     JOBS_FZF_QUERY="${selected%%$'\n'*}"
     selected="${selected#*$'\n'}"
     key="${selected%%$'\n'*}"
     record="${selected#*$'\n'}"
   fi
-  if [[ "$key" == left ]]; then
+  if [[ "$key" == (left|shift-left|alt-left|ctrl-left|alt-shift-left|ctrl-shift-left|ctrl-alt-left|ctrl-alt-shift-left) ]]; then
+    local queued_key=''
+    # 退页后必须重新按键，避免将离开页排队的回车交给上一页。
+    if [[ -t 0 || -t 2 ]]; then
+      while IFS= read -sk 1 -t 0.15 queued_key 2>/dev/null; do :; done
+    fi
     [[ "$level" == root ]] && return 130 || return 20
   fi
   (( result == 0 )) || { (( result == 1 || result == 130 )) && return 130; return "$result"; }
@@ -2944,7 +2949,7 @@ jobs_fzf_multi_probe() {
   jobs_fzf_multi_bindings root
   output="$(print -r -- "D1"$'\t'"$probe" | jobs_fzf_bounded_probe /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$candidate" --multi --sync --print-query --filter="$probe" --delimiter=$'\t' --with-nth=2.. --layout=reverse --height=70% --border --info=hidden \
-    --bind='up:up,down:down,tab:down,shift-tab:up' --bind="$JOBS_FZF_MULTI_ENTER_BIND" --bind="$JOBS_FZF_MULTI_SPACE_BIND" --expect=left --header=probe --footer=probe)" || result=$?
+    --bind='up:up,down:down,tab:down,shift-tab:up' --bind="$JOBS_FZF_MULTI_ENTER_BIND" --bind="$JOBS_FZF_MULTI_SPACE_BIND" --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header=probe --footer=probe)" || result=$?
   (( result == 0 )) && [[ "${output##*$'\n'}" == D1$'\t'"$probe" ]]
 }
 # Enter 勾选／取消，空格只确认已勾选项；全选／清空和取消不混入数据。
@@ -2971,7 +2976,7 @@ jobs_fzf_multi_pick() {
   [[ "$level" == root ]] && header+='；← 取消本轮' || header+='；← 返回上一层'
   output="$(print -rl -- "${menu[@]}" | /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$JOBS_FZF_BIN" --multi --sync --print-query --query="$query" --delimiter=$'\t' --with-nth=2.. --layout=reverse --height=70% --border --info=hidden \
-    --bind='up:up,down:down,tab:down,shift-tab:up' --bind="$JOBS_FZF_MULTI_ENTER_BIND" --bind="$JOBS_FZF_MULTI_SPACE_BIND" --expect=left --prompt="$title > " --header="$header" --footer="$header")" || result=$?
+    --bind='up:up,down:down,tab:down,shift-tab:up' --bind="$JOBS_FZF_MULTI_ENTER_BIND" --bind="$JOBS_FZF_MULTI_SPACE_BIND" --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --prompt="$title > " --header="$header" --footer="$header")" || result=$?
   if [[ "$output" == *$'\n'* ]]; then
     JOBS_FZF_QUERY="${output%%$'\n'*}"
     output="${output#*$'\n'}"
@@ -2983,7 +2988,14 @@ jobs_fzf_multi_pick() {
   fi
   JOBS_FZF_SAVED_ROWS[$cache_key]="$signature"
   JOBS_FZF_SAVED_QUERIES[$cache_key]="$JOBS_FZF_QUERY"
-  if [[ "$key" == left ]]; then [[ "$level" == root ]] && return 130 || return 20; fi
+  if [[ "$key" == (left|shift-left|alt-left|ctrl-left|alt-shift-left|ctrl-shift-left|ctrl-alt-left|ctrl-alt-shift-left) ]]; then
+    local queued_key=''
+    if [[ -t 0 || -t 2 ]]; then
+      while IFS= read -sk 1 -t 0.15 queued_key 2>/dev/null; do :; done
+    fi
+    [[ "$level" == root ]] && return 130
+    return 20
+  fi
   (( result == 0 )) || { (( result == 1 || result == 130 )) && return 130; return "$result"; }
   [[ -n "$output" ]] || return 130
   records=("${(@f)output}")

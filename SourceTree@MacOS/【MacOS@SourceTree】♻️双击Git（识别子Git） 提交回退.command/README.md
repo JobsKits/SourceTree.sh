@@ -61,7 +61,7 @@ Sourcetree 动作传入 `$REPO`，打印内置自述后检查当前分支的真�
 
 终端传入路径时仍先回车确认，再选择模式。不传路径时允许输入或拖入仓库目录；直接回车使用当前工作目录。按 `Ctrl+C` 可取消；fzf 回车选择，子层按 `←` 返回模式层，`Esc` 取消且不执行回退。Sourcetree 自动承接的终端使用内部首参数 `--terminal-soft`，仍要求真实交互输入，且只展示两种 soft 模式。
 
-`hard` 模式先显示仓库完整路径、目标说明和提交号，然后要求输入完整 `YES`。回车或其它输入均取消。取消后没有重置动作。
+`hard` 模式先显示仓库完整路径、目标说明和提交号，然后要求输入完整 `YES`。确认页按 `←` 返回最近一次回退目标或模式选择。回车或其它非 `YES` 输入均取消，取消后没有重置动作。
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、upstream 与 soft 的安全判据 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

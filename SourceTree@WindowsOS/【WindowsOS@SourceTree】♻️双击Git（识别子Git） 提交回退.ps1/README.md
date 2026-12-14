@@ -64,4 +64,6 @@
 
 <!-- JOBS_TERMINAL_STYLE_V1:END -->
 
+终端执行 hard 回退时，确认页按 `←` 返回最近一次交互目标或模式；两个参数均已提供时直接确认。仍需精确输入全大写 `YES` 才执行 hard。
+
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

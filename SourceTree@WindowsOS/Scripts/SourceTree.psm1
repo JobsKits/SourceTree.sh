@@ -473,20 +473,106 @@ function Repair-JobsFlutterImports {
     }
     Write-JobsStatus "修复 $count 个自有 Dart 文件；备份：$backup"
 }
-# 仅 soft 撤回领先上游的提交；hard 分支显式选择并确认。
+# 读取回退目标和安全确认，返回与文本输入独立。
+function Read-JobsResetConfiguration {
+    param([string]$Prompt)
+    if ([Console]::IsInputRedirected) {
+        return @{ Action = 'selected'; Value = (Read-JobsEnterChoiceHost $Prompt) }
+    }
+    Write-JobsEnterChoiceText ($Prompt + '：') -NoNewline -Question
+    $answer = New-Object Text.StringBuilder
+    while ($true) {
+        $key = [Console]::ReadKey($true)
+        switch ($key.Key) {
+            'LeftArrow' {
+                while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+                [Console]::WriteLine()
+                return @{ Action = 'back'; Value = '' }
+            }
+            'Escape' {
+                [Console]::WriteLine()
+                return @{ Action = 'cancel'; Value = '' }
+            }
+            'Enter' {
+                [Console]::WriteLine()
+                return @{ Action = 'selected'; Value = $answer.ToString() }
+            }
+            'Backspace' {
+                if ($answer.Length -gt 0) {
+                    $length = 1
+                    if ($answer.Length -ge 2 -and [char]::IsSurrogatePair($answer[$answer.Length - 2], $answer[$answer.Length - 1])) {
+                        $length = 2
+                    }
+                    [void]$answer.Remove($answer.Length - $length, $length)
+                    [Console]::Write("`b `b")
+                }
+            }
+            default {
+                if (($key.Modifiers -band [ConsoleModifiers]::Control) -and $key.Key -in @('D', 'Z')) {
+                    [Console]::WriteLine()
+                    return @{ Action = 'cancel'; Value = '' }
+                }
+                if (-not [char]::IsControl($key.KeyChar)) {
+                    [void]$answer.Append($key.KeyChar)
+                    [Console]::Write($key.KeyChar)
+                }
+            }
+        }
+    }
+}
+# soft 校验 upstream；hard 固定提交号并输入精确 YES 才执行。
 function Reset-JobsCommit {
     param([string]$Repository,[string]$Option,[string]$Value)
-    if (-not $Option) { $Option = Read-JobsEnterChoiceHost 'soft=回退未推送提交；hard=选择提交；回车取消' }
-    if ($Option -eq 'soft') {
-        $upstream = (Invoke-JobsGit $Repository @('rev-parse','--verify','@{upstream}^{commit}') -Quiet).Text.Trim()
-        [void](Invoke-JobsGit $Repository @('merge-base','--is-ancestor',$upstream,'HEAD') -Quiet)
-        [void](Invoke-JobsGit $Repository @('reset','--soft',$upstream))
-    } elseif ($Option -eq 'hard') {
-        if (-not $Value) { [void](Invoke-JobsGit $Repository @('log','-20','--format=%H %s')); $Value = Read-JobsEnterChoiceHost '输入目标提交/tag/reflog 表达式' }
-        $commit = (Invoke-JobsGit $Repository @('rev-parse','--verify',($Value + '^{commit}')) -Quiet).Text.Trim()
-        Confirm-JobsDanger "仓库：$Repository；hard 回退 $commit，舍弃本仓已跟踪修改，保留子模块工作树。"
-        [void](Invoke-JobsGit $Repository @('-c','submodule.recurse=false','reset','--hard','--no-recurse-submodules',$commit))
-    } else { throw '已取消或不支持的回退模式。' }
+    $selectMode = -not $Option
+    $selectTarget = -not $Value
+    $stage = 'mode'
+    while ($true) {
+        switch ($stage) {
+            'mode' {
+                if ($selectMode) { $Option = Read-JobsEnterChoiceHost 'soft=回退未推送提交；hard=选择提交；回车取消' }
+                if ($Option -eq 'soft') {
+                    $upstream = (Invoke-JobsGit $Repository @('rev-parse','--verify','@{upstream}^{commit}') -Quiet).Text.Trim()
+                    [void](Invoke-JobsGit $Repository @('merge-base','--is-ancestor',$upstream,'HEAD') -Quiet)
+                    [void](Invoke-JobsGit $Repository @('reset','--soft',$upstream))
+                    return
+                }
+                if ($Option -ne 'hard') { throw '已取消或不支持的回退模式。' }
+                $stage = 'target'
+            }
+            'target' {
+                if ($selectTarget) {
+                    [void](Invoke-JobsGit $Repository @('log','-20','--format=%H %s'))
+                    if ($selectMode) {
+                        $selection = Read-JobsResetConfiguration '输入目标提交/tag/reflog 表达式；← 返回回退模式；Esc 取消'
+                        if ($selection.Action -eq 'back') { $stage = 'mode'; continue }
+                        if ($selection.Action -ne 'selected') { throw '已取消，未执行此危险操作。' }
+                        $Value = $selection.Value
+                    } else {
+                        $Value = Read-JobsEnterChoiceHost '输入目标提交/tag/reflog 表达式'
+                    }
+                }
+                $stage = 'confirm'
+            }
+            'confirm' {
+                $commit = (Invoke-JobsGit $Repository @('rev-parse','--verify',($Value + '^{commit}')) -Quiet).Text.Trim()
+                $message = "仓库：$Repository；hard 回退 $commit，舍弃本仓已跟踪修改，保留子模块工作树。"
+                if ($selectTarget -or $selectMode) {
+                    $backLabel = if ($selectTarget) { '回退目标' } else { '回退模式' }
+                    Write-JobsStatus $message
+                    $confirmation = Read-JobsResetConfiguration "输入全大写 YES（区分大小写）执行；← 返回$backLabel；其它输入取消"
+                    if ($confirmation.Action -eq 'back') {
+                        $stage = if ($selectTarget) { 'target' } else { 'mode' }
+                        continue
+                    }
+                    if ($confirmation.Action -ne 'selected' -or $confirmation.Value -cne 'YES') { throw '已取消，未执行此危险操作。' }
+                } else {
+                    Confirm-JobsDanger $message
+                }
+                [void](Invoke-JobsGit $Repository @('-c','submodule.recurse=false','reset','--hard','--no-recurse-submodules',$commit))
+                return
+            }
+        }
+    }
 }
 # 只拉取使用明确 upstream，预检递归 gitlink 后按固定版本检出。
 function Receive-JobsRepository {

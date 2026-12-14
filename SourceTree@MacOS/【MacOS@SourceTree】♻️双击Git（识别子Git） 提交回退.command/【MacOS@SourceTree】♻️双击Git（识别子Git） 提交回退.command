@@ -1211,17 +1211,47 @@ capture_hard_reset_state() {
   status_digest="$(git --no-optional-locks -C "$REPO_ROOT" status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none | /usr/bin/shasum -a 256)" || return $?
   print -r -- "$index_digest" "$worktree_digest" "$status_digest"
 }
+# 左方向键结束当前编辑，并将返回动作与字符串输入分开。
+jobs_config_back_widget() {
+  config_back=1
+  BUFFER=''
+  # 页切换前清掉已排队的按键，上一页只接受返回后重新按下的键。
+  local pending_key=''
+  while IFS= read -sk 1 -t 0.15 pending_key 2>/dev/null; do
+    :
+  done
+  zle accept-line
+}
+# 仅读取配置页；专用键位不改动用户的默认绑定。
+jobs_read_config_line() {
+  local KEYTIMEOUT=30 sequence=''
+  local prompt="$1" answer='' config_back=0 read_result=0
+  if [[ -t 0 ]]; then
+    zle -N jobs_config_back_widget
+    bindkey -N jobs-config-line emacs
+    for sequence in $'\e[D' $'\eOD' $'\e\e[D' $'\e\eOD' $'\e[1;'{2..8}D; do
+      bindkey -M jobs-config-line "$sequence" jobs_config_back_widget || { read_result=1; break; }
+    done
+    (( read_result != 0 )) || vared -e -M jobs-config-line -m jobs-config-line -p "${prompt//\%/%%}" answer || read_result=$?
+    bindkey -D jobs-config-line
+    (( config_back == 0 )) || return 10
+    (( read_result == 0 )) || return 1
+  else
+    IFS= read -r "answer?$prompt" || return 1
+  fi
+  REPLY="$answer"
+}
 # hard 以已解析的提交号固定目标，防止 tag 名歧义和确认后引用变化。
 confirm_and_reset_hard() {
-  local target="$1" description="$2" answer="" commit="" before_state="" current_state=""
+  local target="$1" description="$2" parent="$3" commit="" before_state="" current_state=""
   [[ "$IS_SOURCETREE_RUNTIME" != 1 && -t 0 ]] || { error_echo 'hard 回退只允许在独立交互终端确认。'; return 1; }
   check_reset_context || return $?
   commit="$(git -C "$REPO_ROOT" rev-parse --verify "${target}^{commit}" 2>/dev/null)" || { error_echo "所选目标不是有效提交：${description}"; return 1; }
   before_state="$(capture_hard_reset_state)" || return $?
   warn_echo "仓库：${REPO_ROOT}"
   warn_echo "hard 回退目标：${description} [${commit}]；已跟踪的未提交内容会被舍弃。"
-  read -r "answer?$(jobs_prompt_render '输入全大写 YES（区分大小写） 执行；其它输入取消：')" || return 1
-  if [[ "$answer" != YES ]]; then
+  jobs_read_config_line "$(jobs_prompt_render "输入全大写 YES（区分大小写）执行；← 返回${parent}；其它输入取消：")" || return $?
+  if [[ "$REPLY" != YES ]]; then
     info_echo "已取消 hard 回退。"
     return 0
   fi
@@ -1247,40 +1277,47 @@ choose_entry() {
   (( result == 0 )) || return "$result"
   SELECTION="$JOBS_FZF_SELECTED"
 }
-# 提交列表首列始终为完整 hash，不从图形线条里猜目标。
+# 提交列表首列始终为完整 hash；从确认返回后只重选目标。
 perform_selected_reset() {
+  local title="" target="" result=0
   local -a records=()
   case "$RESET_MODE" in
-    'soft 回退到 upstream') reset_soft_to_remote ;;
+    'soft 回退到 upstream') reset_soft_to_remote; return $? ;;
     'hard 回退到 upstream')
       resolve_upstream_target || return $?
-      confirm_and_reset_hard "$RESET_TARGET" "$UPSTREAM_REF"
+      confirm_and_reset_hard "$RESET_TARGET" "$UPSTREAM_REF" '回退模式'
+      return $?
       ;;
     '选择提交 soft 回退'|'选择提交 hard 回退')
+      title='选择回退后保留的提交'
       records=("${(@f)$(git -C "$REPO_ROOT" log --all --format='%H %s' --max-count=200)}")
-      choose_entry "选择回退后保留的提交" 1 "${records[@]}" || return $?
-      [[ -n "$SELECTION" ]] || return 0
-      if [[ "$RESET_MODE" == '选择提交 soft 回退' ]]; then
-        RESET_TARGET="${SELECTION%% *}"
-        reset_soft_to_target "$SELECTION"
-      else
-        confirm_and_reset_hard "${SELECTION%% *}" "$SELECTION"
-      fi
       ;;
     '选择 tag hard 回退')
+      title='选择 tag'
       records=("${(@f)$(git -C "$REPO_ROOT" tag --sort=-creatordate)}")
-      choose_entry "选择 tag" 1 "${records[@]}" || return $?
-      [[ -n "$SELECTION" ]] || return 0
-      confirm_and_reset_hard "refs/tags/${SELECTION}" "$SELECTION"
       ;;
     '选择 reflog hard 回退')
+      title='选择 reflog'
       records=("${(@f)$(git -C "$REPO_ROOT" reflog --format='%H %gd %gs' --max-count=200)}")
-      choose_entry "选择 reflog" 1 "${records[@]}" || return $?
-      [[ -n "$SELECTION" ]] || return 0
-      confirm_and_reset_hard "${SELECTION%% *}" "$SELECTION"
       ;;
-    *) info_echo "已取消回退。" ;;
+    *) info_echo "已取消回退。"; return 0 ;;
   esac
+  while true; do
+    choose_entry "$title" 1 "${records[@]}" || return $?
+    [[ -n "$SELECTION" ]] || return 0
+    target="${SELECTION%% *}"
+    case "$RESET_MODE" in
+      '选择提交 soft 回退')
+        RESET_TARGET="$target"
+        reset_soft_to_target "$SELECTION"
+        return $?
+        ;;
+      '选择 tag hard 回退') target="refs/tags/$SELECTION" ;;
+    esac
+    result=0
+    confirm_and_reset_hard "$target" "$SELECTION" '回退目标选择' || result=$?
+    (( result == 10 )) || return "$result"
+  done
 }
 # 返回键只重进模式层，取消不会执行后续回退。
 run_interactive_reset() {
@@ -1738,7 +1775,7 @@ jobs_fzf_probe() {
   fi
   output="$(print -r -- "P"$'\t'"$probe" | jobs_fzf_bounded_probe /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$candidate" --filter="$probe" --delimiter=$'\t' --with-nth=2.. --no-multi --sync --print-query --layout=reverse --height=60% --border \
-      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left --header='↑/↓ 选择；回车确认；← 返回上一层；Esc / Ctrl+C 取消')" || result=$?
+      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header='↑/↓ 选择；回车确认；← 返回上一层；Esc / Ctrl+C 取消')" || result=$?
   (( result == 0 )) && [[ "${output##*$'\n'}" == P$'\t'"$probe" ]]
 }
 # 从当前进程和常见安装位置复用真正健康的 fzf，不重复安装。
@@ -1827,14 +1864,19 @@ jobs_fzf_pick() {
   done
   selected="$(print -rl -- "${menu[@]}" | /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$JOBS_FZF_BIN" --no-multi --sync --print-query --query="$JOBS_FZF_QUERY" --layout=reverse --height=60% --border --delimiter=$'\t' --with-nth=2.. --prompt="$title > " \
-      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left --header="$header")" || result=$?
+      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header="$header")" || result=$?
   if [[ "$selected" == *$'\n'* ]]; then
     JOBS_FZF_QUERY="${selected%%$'\n'*}"
     selected="${selected#*$'\n'}"
     key="${selected%%$'\n'*}"
     record="${selected#*$'\n'}"
   fi
-  if [[ "$key" == left ]]; then
+  if [[ "$key" == (left|shift-left|alt-left|ctrl-left|alt-shift-left|ctrl-shift-left|ctrl-alt-left|ctrl-alt-shift-left) ]]; then
+    local queued_key=''
+    # 退页后必须重新按键，避免将离开页排队的回车交给上一页。
+    if [[ -t 0 || -t 2 ]]; then
+      while IFS= read -sk 1 -t 0.15 queued_key 2>/dev/null; do :; done
+    fi
     [[ "$level" == root ]] && return 130 || return 20
   fi
   (( result == 0 )) || { (( result == 1 || result == 130 )) && return 130; return "$result"; }

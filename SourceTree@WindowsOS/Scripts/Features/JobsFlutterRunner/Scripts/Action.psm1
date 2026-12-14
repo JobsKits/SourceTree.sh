@@ -440,6 +440,37 @@ function Read-JobsRunnerInput {
     return $answer
 }
 
+# 回车只在输入为空时确认，左键直接返回镜像列表。
+function Confirm-JobsRunnerAndroidCreation {
+    Write-JobsEnterChoiceText '回车创建并启动；← 返回系统镜像；非空输入或 Esc 取消：' -NoNewline -Question
+    $inputLength = 0
+    while ($true) {
+        $key = [Console]::ReadKey($true)
+        switch ($key.Key) {
+            'LeftArrow' {
+                while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+                [Console]::WriteLine(); return 'back'
+            }
+            'Escape' { [Console]::WriteLine(); return 'cancel' }
+            'Enter' {
+                [Console]::WriteLine()
+                if ($inputLength -eq 0) { return 'selected' }
+                return 'cancel'
+            }
+            'Backspace' {
+                if ($inputLength -gt 0) { $inputLength--; [Console]::Write("`b `b") }
+            }
+            default {
+                if (($key.Modifiers -band [ConsoleModifiers]::Control) -and $key.Key -in @('D', 'Z')) {
+                    [Console]::WriteLine()
+                    return 'cancel'
+                }
+                if (-not [char]::IsControl($key.KeyChar)) { $inputLength++; [Console]::Write($key.KeyChar) }
+            }
+        }
+    }
+}
+
 function Select-JobsRunnerChoice {
     param([string]$Title, [string[]]$Items, [switch]$Back)
     if ($Items.Count -eq 0) { throw ('没有可选择的项目：' + $Title) }
@@ -452,7 +483,7 @@ function Select-JobsRunnerChoice {
     for ($index = 0; $index -lt $Items.Count; $index++) { $labels += ('{0}  {1}' -f ($index + 1), $Items[$index]) }
     $header = '↑/↓ 选择；输入筛选；Enter 确认；Esc 取消'
     $arguments = @('--no-multi', '--height=80%', '--layout=reverse', '--border', ('--prompt=' + $Title + '> '))
-    if ($Back) { $header += '；← 返回上一层'; $arguments += '--expect=left' }
+    if ($Back) { $header += '；← 返回上一层'; $arguments += '--expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left' }
     $arguments += '--header=' + $header
     $previousEncoding = $OutputEncoding
     try {
@@ -461,7 +492,10 @@ function Select-JobsRunnerChoice {
         $code = $LASTEXITCODE
     } finally { $OutputEncoding = $previousEncoding }
     # 即使过滤结果为空（退出码 1），也先处理显式返回键。
-    if ($Back -and $result.Count -gt 0 -and $result[0] -ceq 'left') { return [pscustomobject]@{ Kind = 'Back'; Index = -1 } }
+    if ($Back -and $result.Count -gt 0 -and $result[0] -cmatch '^(?:left|shift-left|alt-left|ctrl-left|alt-shift-left|ctrl-shift-left|ctrl-alt-left|ctrl-alt-shift-left)$') {
+        if (-not [Console]::IsInputRedirected) { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } }
+        return [pscustomobject]@{ Kind = 'Back'; Index = -1 }
+    }
     if ($code -in @(1, 130)) { return $null }
     if ($code -ne 0) { throw ('fzf 选择失败，退出码 ' + $code) }
     $selected = @($result | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
@@ -513,15 +547,21 @@ function New-JobsRunnerAndroidAvd {
             $deviceChoice = Select-JobsRunnerChoice '选择 Android 设备型号' $devices -Back
             if ($null -eq $deviceChoice -or $deviceChoice.Kind -eq 'Back') { return $null }
             $device = $devices[$deviceChoice.Index]
-            $imageChoice = Select-JobsRunnerChoice '选择 Android 系统镜像' $images -Back
-            if ($null -eq $imageChoice) { return $null }
+            while ($true) {
+                $imageChoice = Select-JobsRunnerChoice '选择 Android 系统镜像' $images -Back
+                if ($null -eq $imageChoice) { return $null }
+                if ($imageChoice.Kind -eq 'Back') { break }
+                $image = $images[$imageChoice.Index]
+                $avdHome = Get-JobsAndroidAvdHome
+                $name = New-JobsAndroidAvdName $device $image $Existing $avdHome
+                Write-JobsEnterChoiceText ('创建：' + $name + [Environment]::NewLine + '型号：' + $device + [Environment]::NewLine + '系统镜像：' + $image + [Environment]::NewLine + 'AVD 目标：' + $avdHome)
+                if ($image -notin $installed) { Write-JobsEnterChoiceText ('将从 Google 官方 SDK 源下载选定镜像到 ' + $Sdk + '，可能数 GB；许可证由本人确认。') -ForegroundColor Yellow }
+                $confirmation = Confirm-JobsRunnerAndroidCreation
+                if ($confirmation -eq 'back') { continue }
+                if ($confirmation -ne 'selected') { return $null }
+                break
+            }
             if ($imageChoice.Kind -eq 'Back') { continue }
-            $image = $images[$imageChoice.Index]
-            $avdHome = Get-JobsAndroidAvdHome
-            $name = New-JobsAndroidAvdName $device $image $Existing $avdHome
-            Write-JobsEnterChoiceText ('创建：' + $name + [Environment]::NewLine + '型号：' + $device + [Environment]::NewLine + '系统镜像：' + $image + [Environment]::NewLine + 'AVD 目标：' + $avdHome)
-            if ($image -notin $installed) { Write-JobsEnterChoiceText ('将从 Google 官方 SDK 源下载选定镜像到 ' + $Sdk + '，可能数 GB；许可证由本人确认。') -ForegroundColor Yellow }
-            if ((Read-JobsRunnerInput '回车创建并启动；非空取消').Length -gt 0) { return $null }
             if ($image -notin $installed) {
                 Invoke-JobsAndroidTool $java $tools 'sdkmanager' @(('--sdk_root=' + $Sdk), '--licenses') -Interactive
                 Invoke-JobsAndroidTool $java $tools 'sdkmanager' @(('--sdk_root=' + $Sdk), '--install', $image) -Interactive
