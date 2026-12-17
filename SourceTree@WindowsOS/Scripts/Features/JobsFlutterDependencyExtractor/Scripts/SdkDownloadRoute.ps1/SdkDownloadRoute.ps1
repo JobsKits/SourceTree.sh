@@ -321,6 +321,13 @@ function Format-JobsUrlText {
     }
     [void]$visible.Append($value.Substring($offset))
     $plain = $visible.ToString(); $starts = @{}; $ends = @{}
+    # 仅在显示层为退出码数字着色，保留原样式和纯文本日志。
+    $exitStarts = @{}; $exitEnds = @{}
+    foreach ($match in [regex]::Matches($plain, '(?i)(?:退出[码碼]|exit[ -]?code)[ \t]*(?:[：:=为][ \t]*)?([+-]?[0-9]+)(?![0-9]|\.[0-9]|[a-z_])')) {
+        $number = $match.Groups[1]
+        $exitStarts[$number.Index] = if ($number.Value -match '^[+-]?0+$') { '[1;32m' } else { '[1;31m' }
+        $exitEnds[$number.Index + $number.Length - 1] = $true
+    }
     foreach ($range in @(Get-JobsUrlRanges $plain)) { $starts[$range.Start] = $true; $ends[$range.End - 1] = $true }
     $escape = [string][char]27; $active = ''; $inUrl = $false; $output = New-Object Text.StringBuilder
     for ($index = 0; $index -le $plain.Length; $index++) {
@@ -343,7 +350,9 @@ function Format-JobsUrlText {
         }
         if ($index -eq $plain.Length) { break }
         if ($starts.ContainsKey($index)) { [void]$output.Append($escape + '[32;4m'); $inUrl = $true }
+        if (!$inUrl -and $exitStarts.ContainsKey($index)) { [void]$output.Append($escape + $exitStarts[$index]) }
         [void]$output.Append($plain[$index])
+        if (!$inUrl -and $exitEnds.ContainsKey($index)) { [void]$output.Append($escape + '[0m' + $active) }
         if ($ends.ContainsKey($index)) { [void]$output.Append($escape + '[0m' + $active); $inUrl = $false }
     }
     return $output.ToString()
@@ -457,22 +466,81 @@ function script:Get-JobsSdkRoutePolicy {
     $kind=if($parsed.AbsolutePath-match'\.(zip|tar\.xz|tar\.gz|tgz)$'){'archive'}elseif($parsed.AbsolutePath-match'/releases_(windows|macos|linux)\.json$'){'release-metadata'}elseif($parsed.AbsolutePath-match'/info/refs$'-and$parsed.Query-ceq'?service=git-upload-pack'){'git'}else{'unsupported'}
     if($kind-ceq'unsupported'){return [pscustomobject]@{Supported=$false;Reason='未登记等价制品格式，保留原来源及代理'}}
     $urls=@($Uri)
+    $autoStorage = $false
     if($isStorage){
+        $publicRelease = $PublicObject -and !$parsed.UserInfo -and !$parsed.Query -and $parsed.IsDefaultPort -and
+            $parsed.AbsolutePath -cmatch '^/flutter_infra_release/(?:flutter|releases)/'
         if($explicitStorage){
             $base=[string]$Environment['FLUTTER_STORAGE_BASE_URL']
             if($base){
                 $baseUri=$null
                 if(-not[Uri]::TryCreate($base,[UriKind]::Absolute,[ref]$baseUri)-or$baseUri.Scheme-cne'https'){throw '显式 FLUTTER_STORAGE_BASE_URL 必须为HTTPS地址或空值；保留该配置，未自动改源。'}
                 $urls=if($Uri.StartsWith($base.TrimEnd('/')+'/')){@($Uri)}else{@($base.TrimEnd('/')+$parsed.PathAndQuery)}
+            } elseif ($publicRelease) {
+                $urls = @('https://storage.googleapis.com' + $parsed.PathAndQuery)
             }
-        }elseif($PublicObject-and$parsed.AbsolutePath-match'^/flutter_infra_release/(?:flutter|releases)/'){
-            $urls=@(('https://storage.googleapis.com'+$parsed.PathAndQuery),('https://storage.flutter-io.cn'+$parsed.PathAndQuery))
+        } elseif ($publicRelease) {
+            # 已缓存的公开清单可能来自旧地区。先还原官方地址，确认当前出口后再加入镜像。
+            $urls = @('https://storage.googleapis.com' + $parsed.PathAndQuery)
+            $autoStorage = $true
         }
     }
     $proxies=@([pscustomobject]@{Mode='direct';Url=''})
     if($explicitProxy){$proxies=@([pscustomobject]@{Mode='explicit';Url=''})}
     else{foreach($proxy in @(Get-JobsSdkConfiguredProxies)){$proxies+=[pscustomobject]@{Mode='configured-proxy';Url=$proxy}}}
-    return [pscustomobject]@{Supported=$true;Kind=$kind;IsStorage=$isStorage;ExplicitStorage=$explicitStorage;ExplicitProxy=$explicitProxy;Urls=$urls;Proxies=$proxies;Original=$parsed}
+    return [pscustomobject]@{Supported=$true;Kind=$kind;IsStorage=$isStorage;AutoStorage=$autoStorage;ExplicitStorage=$explicitStorage;ExplicitProxy=$explicitProxy;Urls=$urls;Proxies=$proxies;Original=$parsed}
+}
+# 只保留出口地区。响应包含公网 IP，不写入文件、异常或进度。
+function script:Read-JobsSdkRegion {
+    param([Collections.IDictionary]$Environment, $Proxy)
+    $command = Get-Command curl.exe,curl -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $command) { return 'unknown' }
+    $arguments = @('--disable','--silent','--fail','--proto','=https','--connect-timeout','2','--max-time','3','--max-filesize','4096')
+    if ($Proxy.Mode -ceq 'direct') { $arguments += @('--proxy','','--noproxy','*') }
+    if ($Proxy.Mode -ceq 'native-wininet') { $arguments += @('--proxy',$Proxy.Url) }
+    $arguments += 'https://www.cloudflare.com/cdn-cgi/trace'
+    $process = New-Object Diagnostics.Process
+    try {
+        $start = $process.StartInfo
+        $start.FileName = $command.Source
+        $start.Arguments = ($arguments | ForEach-Object { ConvertTo-JobsSdkRouteArgument $_ }) -join ' '
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardOutput = $start.RedirectStandardError = $true
+        $start.EnvironmentVariables.Clear()
+        foreach ($key in $Environment.Keys) { $start.EnvironmentVariables[$key] = [string]$Environment[$key] }
+        if (-not $process.Start()) { return 'unknown' }
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $errors = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(4000) -or $process.ExitCode -ne 0) { return 'unknown' }
+        $lines = @($output.GetAwaiter().GetResult() -split '\r?\n' | Where-Object { $_ -clike 'loc=*' })
+        if ($lines.Count -eq 1 -and $lines[0] -cmatch '^loc=([A-Z]{2})$' -and $Matches[1] -cne 'XX') { return $Matches[1] }
+    } catch [Management.Automation.PipelineStoppedException] { throw }
+      catch [OperationCanceledException] { throw }
+      catch { return 'unknown' }
+    finally {
+        try { if (-not $process.HasExited) { $process.Kill() } } catch {}
+        $process.Dispose()
+    }
+    return 'unknown'
+}
+function script:Get-JobsSdkRegion {
+    param([Collections.IDictionary]$Environment, $Proxy)
+    if ($Environment.Contains('JOBS_DOWNLOAD_REGION') -and $Environment['JOBS_DOWNLOAD_REGION']) {
+        $requested = ([string]$Environment['JOBS_DOWNLOAD_REGION']).ToUpperInvariant()
+        if ($requested -in @('CN','OVERSEAS')) { return $requested }
+        return 'unknown'
+    }
+    $key = Get-JobsSdkRouteCacheKey 'region' ($Proxy.Mode+'|'+$Proxy.Url) $Environment
+    if (-not (Get-Variable JobsSdkRegionCache -Scope Script -ErrorAction SilentlyContinue)) { $script:JobsSdkRegionCache = @{} }
+    if (-not $script:JobsSdkRegionCache.ContainsKey($key) -or $script:JobsSdkRegionCache[$key].Expires -le [DateTime]::UtcNow) {
+        $region = Read-JobsSdkRegion $Environment $Proxy
+        # 大陆镜像需要当前出口的证据，不能沿用切换网络之前的大陆判断。
+        if ($region -ceq 'CN') { return $region }
+        $ttl = if ($region -ceq 'unknown') { 20 } else { 300 }
+        $script:JobsSdkRegionCache[$key] = [pscustomobject]@{ Region=$region; Expires=[DateTime]::UtcNow.AddSeconds($ttl) }
+    }
+    return $script:JobsSdkRegionCache[$key].Region
 }
 function script:Invoke-JobsSdkRouteProbeBatch {
     param([object[]]$Requests,[Collections.IDictionary]$Environment,[string]$Directory)
@@ -483,7 +551,7 @@ function script:Invoke-JobsSdkRouteProbeBatch {
     try{
         foreach($request in $Requests){
             $id=[guid]::NewGuid().ToString('N');$body=Join-Path $Directory ($id+'.sample');$headers=Join-Path $Directory ($id+'.headers')
-            $args=@('--silent','--show-error','--location','--max-redirs','3','--proto','=https','--proto-redir','=https','--connect-timeout','2','--max-time','6','--range','0-262143','--max-filesize','262144','--header','Accept-Encoding: identity','--output',$body,'--dump-header',$headers,'--write-out','%{http_code}|%{remote_ip}|%{time_namelookup}|%{time_connect}|%{time_appconnect}|%{time_starttransfer}|%{time_total}|%{size_download}|%{speed_download}|%{url_effective}|%{ssl_verify_result}')
+            $args=@('--disable','--silent','--show-error','--location','--max-redirs','3','--proto','=https','--proto-redir','=https','--connect-timeout','2','--max-time','6','--range','0-262143','--max-filesize','262144','--header','Accept-Encoding: identity','--output',$body,'--dump-header',$headers,'--write-out','%{http_code}|%{remote_ip}|%{time_namelookup}|%{time_connect}|%{time_appconnect}|%{time_starttransfer}|%{time_total}|%{size_download}|%{speed_download}|%{url_effective}|%{ssl_verify_result}')
             if($request.Proxy.Mode-ceq'direct'){$args+=@('--proxy','','--noproxy','*')}
             elseif($request.Proxy.Mode-in@('configured-proxy','native-wininet')){$args+=@('--proxy',$request.Proxy.Url)}
             if($request.Kind-ceq'git'){$args+=@('--header','Git-Protocol: version=2')}
@@ -516,9 +584,19 @@ function script:ConvertFrom-JobsSdkRouteProbe {
         foreach($index in 2..8){$number=[double]0;if(-not[double]::TryParse($parts[$index],[Globalization.NumberStyles]::Float,$culture,[ref]$number)){$reason='传输指标无效';break};$metrics+=$number}
         if(-not$reason-and($parts[10]-cne'0'-or$metrics[2]-le0)){$reason='TLS证书或握手未验证'}
         $effective=$null
-        if(-not$reason-and(-not[Uri]::TryCreate($parts[9],[UriKind]::Absolute,[ref]$effective)-or$effective.Scheme-cne'https'-or$effective.AbsolutePath-cne([Uri]$Probe.Request.Uri).AbsolutePath)){$reason='重定向制品路径不一致'}
+        if (!$reason -and (![Uri]::TryCreate($parts[9],[UriKind]::Absolute,[ref]$effective) -or $effective.Scheme -cne 'https')) {
+            $reason='重定向地址无效'
+        }
+        if (!$reason -and $effective.AbsolutePath -cne ([Uri]$Probe.Request.Uri).AbsolutePath) {
+            # GitHub Release 会跳到签名资源。仅接受已锁定官方 SHA-256 的归档，仍须下载后复核。
+            $release = $Probe.Request.PSObject.Properties['PinnedRelease'] -and $Probe.Request.PinnedRelease -and
+                !$effective.UserInfo -and $effective.IsDefaultPort -and
+                $effective.Host -in @('release-assets.githubusercontent.com','objects.githubusercontent.com') -and
+                $effective.AbsolutePath -cmatch '^/github-production-release-asset(?:-[a-f0-9]+)?/[0-9]+/[^/]+$'
+            if (!$release) { $reason='重定向制品路径不一致' }
+        }
         if(-not$reason-and($Probe.ExitCode-notin@(0,28)-or$bytes-lt32-or$bytes-gt262144-or[long]$metrics[5]-ne$bytes-or$metrics[4]-le0-or$metrics[6]-le0)){$reason='无有效传输字节或失败响应；不作为测速成功'}
-        if(-not$reason-and$Probe.Request.Kind-notin@('git','object-metadata')){
+        if(-not$reason-and$Probe.Request.Kind-notin@('git','object-metadata','pub-index')){
             if($parts[0]-cne'206'){$reason='未返回206 Range响应'}
             $ranges=@([regex]::Matches($Probe.Headers,'(?im)^Content-Range:\s*bytes\s+0-(\d+)/(\d+)\s*$'))
             if(-not$reason-and$ranges.Count-ne1){$reason='缺少唯一有效Content-Range'}
@@ -550,7 +628,7 @@ function script:ConvertFrom-JobsSdkRouteProbe {
 function script:Get-JobsSdkRouteCacheKey {
     param([string]$Uri,[string]$Identity,[Collections.IDictionary]$Environment)
     $fields=@($Uri,$Identity)
-    foreach($key in @('FLUTTER_STORAGE_BASE_URL','PUB_HOSTED_URL','FLUTTER_PREBUILT_ENGINE_VERSION','FLUTTER_REALM','HTTPS_PROXY','https_proxy','HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy','NO_PROXY','no_proxy')){$fields+=($key+'='+$(if($Environment.Contains($key)){'set:'+ [string]$Environment[$key]}else{'unset'}))}
+    foreach($key in @('JOBS_DOWNLOAD_REGION','FLUTTER_STORAGE_BASE_URL','PUB_HOSTED_URL','FLUTTER_PREBUILT_ENGINE_VERSION','FLUTTER_REALM','HTTPS_PROXY','https_proxy','HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy','NO_PROXY','no_proxy')){$fields+=($key+'='+$(if($Environment.Contains($key)){'set:'+ [string]$Environment[$key]}else{'unset'}))}
     return Get-JobsSdkRouteHash ($fields-join"`n")
 }
 function script:Clear-JobsSdkRouteCache {
@@ -566,6 +644,7 @@ function script:Reject-JobsSdkRoute {
     if (-not $Route) { return }
     if($Route.PSObject.Properties['RelatedRoutes']){foreach($related in $Route.RelatedRoutes){Reject-JobsSdkRoute $related}}
     Clear-JobsSdkRouteCache $Route.Key
+    $script:JobsSdkRegionCache = @{}
     if (-not $Route.Verified) { return }
     if (-not (Get-Variable JobsFlutterSdkRouteFailures -Scope Global -ErrorAction SilentlyContinue)) { $global:JobsFlutterSdkRouteFailures=@{} }
     $key=Get-JobsSdkRouteFailureKey $Route.Uri $Route.ProxyMode $Route.Proxy
@@ -580,6 +659,16 @@ function script:Get-JobsFlutterSdkRoute {
     $policy=Get-JobsSdkRoutePolicy $Uri $Environment $PublicObject
     if(-not$policy.Supported){return [pscustomobject]@{Ready=$true;Uri=$Uri;ProxyMode='inherit';Proxy='';Environment=@{};Reason=$policy.Reason;Key='';Verified=$false}}
     $configuration=(@($policy.Proxies|ForEach-Object{$_.Mode+'='+$_.Url})-join';')
+    $region = 'unknown'
+    if ($policy.AutoStorage) {
+        $Uri = $policy.Urls[0]
+        $network = if ($Transport -ceq 'windows-native') { Get-JobsSdkNativeWindowsProxy $Uri } else { $policy.Proxies[0] }
+        if ($network.Mode -ne 'native-unverified') { $region = Get-JobsSdkRegion $Environment $network }
+        if ($region -ceq 'CN') {
+            $policy.Urls += 'https://storage.flutter-io.cn' + $policy.Original.PathAndQuery
+        }
+        $configuration += '|region=' + $region
+    }
     if($Transport-ceq'windows-native'){$configuration+=(@($policy.Urls|ForEach-Object{$route=Get-JobsSdkNativeWindowsProxy $_;$route.Mode+'='+$route.Url})-join';')}
     $key=Get-JobsSdkRouteCacheKey $Uri ($Identity+'|'+$ExpectedSha256+'|'+$Transport+'|'+$configuration+'|public='+$PublicObject) $Environment
     if(-not(Get-Variable JobsFlutterSdkRouteCache -Scope Global -ErrorAction SilentlyContinue)){$global:JobsFlutterSdkRouteCache=@{}}
@@ -587,14 +676,20 @@ function script:Get-JobsFlutterSdkRoute {
     $requests=@()
     foreach($url in $policy.Urls){
         $routes=if($Transport-ceq'windows-native'){@(Get-JobsSdkNativeWindowsProxy $url)}else{$policy.Proxies}
+        if ($policy.AutoStorage -and $url -cne $Uri) {
+            # 代理或绕过规则不同，不能把一条线路的大陆判断用于另一条。
+            $routes = @($routes | Where-Object { $_.Mode -ceq $network.Mode -and $_.Url -ceq $network.Url })
+        }
         if(@($routes|Where-Object{$_.Mode-ceq'native-unverified'}).Count){
             Write-JobsSdkRouteMessage '原生Windows SDK使用现有PAC/未解析WinINET通道，无法有界验证相同实际路线；保留原有来源和显式环境，不冒称curl测速已作用BITS。'
             return [pscustomobject]@{Ready=$true;Uri=$Uri;ProxyMode='inherit';Proxy='';Environment=@{};Reason='既有原生代理通道未能有界验证，保持原样';Key=$key;Verified=$false}
         }
-        foreach($proxy in $routes){$requests+=[pscustomobject]@{Uri=$url;Proxy=$proxy;Kind=$policy.Kind}}
+        $pinnedRelease = $ExpectedSha256 -cmatch '^[a-fA-F0-9]{64}$' -and
+            $url -cmatch '^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/download/[^/?#]+/[^/?#]+\.zip$'
+        foreach($proxy in $routes){$requests+=[pscustomobject]@{Uri=$url;Proxy=$proxy;Kind=$policy.Kind;PinnedRelease=$pinnedRelease}}
     }
 
-    if($policy.IsStorage-and-not$policy.ExplicitStorage-and$policy.Kind-in@('archive','release-metadata')-and-not$ExpectedSha256){
+    if($policy.IsStorage-and@($policy.Urls).Count-gt1-and$policy.Kind-in@('archive','release-metadata')-and-not$ExpectedSha256){
         $segments=$policy.Original.AbsolutePath.TrimStart('/').Split([char[]]'/', 2, [StringSplitOptions]::None)
         $metadataUri='https://storage.googleapis.com/storage/v1/b/'+[Uri]::EscapeDataString($segments[0])+'/o/'+[Uri]::EscapeDataString($segments[1])+'?fields=size,md5Hash,contentType,generation'
         foreach($proxy in $policy.Proxies){$requests+=[pscustomobject]@{Uri=$metadataUri;Proxy=$proxy;Kind='object-metadata'}}
@@ -637,14 +732,31 @@ function script:Get-JobsFlutterSdkRoute {
         }
         Add-Member -InputObject $probe -NotePropertyName FailurePenalty -NotePropertyValue $penalty
     }
-    $valid=@($probes|Where-Object{$_.Valid-and$_.Request.Kind-ne'object-metadata'}|Sort-Object FailurePenalty,Score)
+    # 真实失败优先降权。只让达到实测速率下限的候选享受地区优先级。
+    $eligible = @($probes | Where-Object { $_.Valid -and $_.Request.Kind -ne 'object-metadata' })
+    foreach ($sample in $eligible) {
+        $priority = 0
+        if ($policy.AutoStorage -and $region -ceq 'CN') {
+            $preferred = 'storage.flutter-io.cn'
+            if (([Uri]$sample.Request.Uri).Host -ne $preferred) { $priority = 1 }
+            elseif ($sample.Request.Proxy.Mode -eq 'configured-proxy') { $priority = 1 }
+            if ($sample.Metrics[6] -lt 131072) { $priority = 2 }
+        }
+        Add-Member -InputObject $sample -NotePropertyName RegionPriority -NotePropertyValue $priority
+    }
+    $valid = @($eligible | Sort-Object FailurePenalty,RegionPriority,Score)
+    if ($policy.AutoStorage) {
+        $rule = if ($region -ceq 'CN') { '大陆优先 CFUG 镜像' } else { '仅探测官方源，保留已配置的可用通道' }
+        Write-JobsSdkRouteMessage ("出口地区 $region，$rule。低于 128 KiB/s 或实际下载失败时优先其它可用线路。")
+    }
     if(-not$valid.Count){
         $result=[pscustomobject]@{Ready=$false;Uri=$Uri;ProxyMode='inherit';Proxy='';Environment=@{};Reason='全部候选未通过真实响应校验，持续获取循环将退避重测';Key=$key;Verified=$false;Expires=[DateTime]::UtcNow.AddSeconds(2)}
     }else{
         $best=$valid[0];$variables=@{}
+        $guarded = $policy.AutoStorage -or ($policy.Kind -ceq 'archive' -and !$policy.IsStorage)
         if($policy.IsStorage-and-not$policy.ExplicitStorage){$variables['FLUTTER_STORAGE_BASE_URL']=([Uri]$best.Request.Uri).GetLeftPart([UriPartial]::Authority)}
         if($Transport-ceq'managed'-and-not$policy.ExplicitProxy-and$best.Request.Proxy.Mode-ceq'configured-proxy'){$variables['HTTPS_PROXY']=$best.Request.Proxy.Url;$variables['HTTP_PROXY']=$best.Request.Proxy.Url;$variables['https_proxy']=$best.Request.Proxy.Url;$variables['http_proxy']=$best.Request.Proxy.Url}
-        $result=[pscustomobject]@{Ready=$true;Uri=$best.Request.Uri;ProxyMode=$best.Request.Proxy.Mode;Proxy=$best.Request.Proxy.Url;Environment=$variables;AutoSource=(-not $policy.ExplicitStorage -and $policy.IsStorage);Total=$best.Total;ETag=$best.ETag;ExpectedMD5=$(if($policy.IsStorage-and$best.ETag-cmatch'^[a-f0-9]{32}$'){$best.ETag}else{''});Reason='精确目标Range/TLS/字节校验及可取得的元数据已对账，按真实首字节与吞吐估算选择当前最快可用候选；官方摘要是否取得见上方诊断';Key=$key;Verified=$true;Expires=[DateTime]::UtcNow.AddSeconds(300)}
+        $result=[pscustomobject]@{Ready=$true;Uri=$best.Request.Uri;ProxyMode=$best.Request.Proxy.Mode;Proxy=$best.Request.Proxy.Url;Environment=$variables;AutoSource=(@($policy.Urls).Count -gt 1);ValidatedUrls=@($valid | ForEach-Object { $_.Request.Uri } | Select-Object -Unique);SpeedGuard=(($valid.Count -gt 1 -or $guarded) -and $best.FailurePenalty -eq 0);RetryHttp11=($guarded -and $best.FailurePenalty -gt 0);Total=$best.Total;ETag=$best.ETag;ExpectedMD5=$(if($policy.IsStorage-and$best.ETag-cmatch'^[a-f0-9]{32}$'){$best.ETag}else{''});Reason='精确目标Range/TLS/字节校验及可取得的元数据已对账，结合地区、传输速率及真实失败记录选路；官方摘要是否取得见上方诊断';Key=$key;Verified=$true;Expires=[DateTime]::UtcNow.AddSeconds(300)}
         Write-JobsSdkRouteMessage ('SDK选路：'+$result.Uri+'；'+$result.ProxyMode+' '+$result.Proxy+'；原因：'+$result.Reason+'；仅本次请求/子进程生效，300秒内同任务复用；不修改PUB_HOSTED_URL、系统代理或Git配置。')
     }
     $global:JobsFlutterSdkRouteCache[$key]=$result
@@ -957,6 +1069,83 @@ function script:Get-JobsSdkFvmContext {
     $text=Read-JobsSdkLocalToolMetadata $Tool @('api','context','--compress') $Directory $Environment
     try{return ($text|ConvertFrom-Json -ErrorAction Stop).context}catch{return $null}
 }
+# 仅用于两个独立 Dart 工具的首次激活。业务项目 pub get、私有源和已有全局工具锁不参与选路。
+function script:Get-JobsPubToolSources {
+    param([ValidateSet('fvm','protoc_plugin')][string]$Name, [Collections.IDictionary]$Environment)
+    if ($Environment.Contains('PUB_HOSTED_URL')) { return '' }
+    $cache = [string]$Environment['PUB_CACHE']
+    if (!$cache -and $Environment['LOCALAPPDATA']) { $cache = Join-Path $Environment['LOCALAPPDATA'] 'Pub/Cache' }
+    if (!$cache -or ![IO.Path]::IsPathRooted($cache) -or (Test-Path -LiteralPath (Join-Path $cache "global_packages/$Name/pubspec.lock"))) { return '' }
+
+    $official = 'https://pub.dev'
+    $mirror = 'https://pub.flutter-io.cn'
+    $mode = if (@('HTTPS_PROXY','https_proxy','HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy') | Where-Object { $Environment.Contains($_) }) { 'explicit' } else { 'direct' }
+    $proxy = [pscustomobject]@{ Mode=$mode; Url='' }
+    $region = Get-JobsSdkRegion $Environment $proxy
+    $sources = @($official)
+    if ($region -ceq 'CN') { $sources += $mirror }
+    $requests = foreach ($source in $sources) {
+        [pscustomobject]@{ Uri="$source/api/packages/$Name"; Proxy=$proxy; Kind='pub-index' }
+    }
+    $folder = Join-Path ([IO.Path]::GetTempPath()) ('JobsPubProbe-' + [guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($folder)
+    $samples = @{}
+    try {
+        foreach ($raw in @(Invoke-JobsSdkRouteProbeBatch $requests $Environment $folder)) {
+            $probe = ConvertFrom-JobsSdkRouteProbe $raw
+            if (!$probe.Valid -or $raw.ExitCode -ne 0 -or $raw.Metrics -notmatch '^20[06]\|') { continue }
+            try {
+                $package = [Text.Encoding]::UTF8.GetString($probe.Body) | ConvertFrom-Json -ErrorAction Stop
+                $latest = $package.latest
+                if ($package.name -cne $Name -or $latest.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or
+                    $latest.archive_sha256 -cnotmatch '^[a-f0-9]{64}$') { continue }
+                $source = ([Uri]$probe.Request.Uri).GetLeftPart([UriPartial]::Authority)
+                $samples[$source] = @{ Version=$latest.version; Hash=$latest.archive_sha256; Rate=$probe.Metrics[6] }
+            } catch [Management.Automation.PipelineStoppedException] { throw }
+              catch [OperationCanceledException] { throw }
+              catch { continue }
+        }
+    } finally { if ([IO.Directory]::Exists($folder)) { [IO.Directory]::Delete($folder,$true) } }
+    if ($region -cne 'CN') { return $official }
+    $direct = $samples[$official]
+    $other = $samples[$mirror]
+    if (!$other) { return '' }
+    if (!$direct) { return $mirror, $official }
+    if ($direct.Version -cne $other.Version -or $direct.Hash -cne $other.Hash) {
+        Write-JobsSdkRouteMessage "$Name 两侧发布版本或 SHA-256 不一致，保留 pub.dev。"
+        return ''
+    }
+    if ($other.Rate -ge 131072 -or $other.Rate -gt $direct.Rate) {
+        return $mirror, $official
+    }
+    return $official, $mirror
+}
+function script:Invoke-JobsPubTool {
+    param([Diagnostics.ProcessStartInfo]$Start,[string]$Name,[int]$TimeoutSeconds,[switch]$Acquisition)
+    $environment = Get-JobsSdkRouteEnvironment $Start
+    $sources = @(Get-JobsPubToolSources $Name $environment)
+    $attempted = $false
+    try {
+        foreach ($source in $sources) {
+            if ($attempted -and $source -ceq 'https://pub.flutter-io.cn' -and
+                @(Get-JobsPubToolSources $Name $environment) -cnotcontains $source) { break }
+            $attempted = $true
+            if ($source) {
+                Write-JobsSdkRouteMessage ("Dart 工具 $Name 本次激活使用 " + $source)
+                $Start.EnvironmentVariables['PUB_HOSTED_URL'] = $source
+            }
+            $result = Invoke-JobsSdkLiveProcess $Start $TimeoutSeconds -Sanitize -Acquisition:$Acquisition
+            $detail = $result.StdOut + $result.StdErr
+            if ($result.ExitCode -in @(0,130,1223,-1073741510) -or
+                $detail -notmatch '(?i)socketexception|failed host lookup|connection (reset|closed|refused)|timed? out|timeout|HTTP (408|429|50[0234])' -or
+                $detail -match '(?i)certificate|unauthori[sz]ed|permission|checksum|hash mismatch|version solving failed|hosted dependency') { break }
+        }
+        return $result
+    } finally {
+        if (!$environment.Contains('PUB_HOSTED_URL')) { $Start.EnvironmentVariables.Remove('PUB_HOSTED_URL') }
+    }
+}
+
 function script:Invoke-JobsSdkRoutedCommand {
     param([string]$Tool,[string[]]$Arguments,[string]$Directory,[int]$TimeoutSeconds=1800)
     $environment=Get-JobsSdkRouteEnvironment
@@ -985,6 +1174,9 @@ function script:Invoke-JobsSdkRoutedCommand {
     $sdkAction=($leaf-match'^(flutter|dart)(?:\.(bat|cmd|exe))?$'-and$parameters.Count-gt0-and$parameters[0]-in@('--version','precache','upgrade'))-or($leaf-match'^fvm(?:\.(bat|cmd|exe))?$'-and$parameters.Count-gt0-and$parameters[0]-in@('install','flutter'))
     if($sdkAction){return Invoke-JobsSdkAcquireProcess $start $TimeoutSeconds -Sanitize -Label ('SDK获取：'+$leaf+' '+($parameters-join' '))}
     Initialize-JobsSdkCommandPrerequisites $Tool $parameters $Directory
+    if ($leaf -match '^dart(?:\.(bat|cmd|exe))?$' -and $parameters.Count -eq 4 -and ($parameters -join ' ') -ceq 'pub global activate fvm') {
+        return Invoke-JobsPubTool $start fvm $TimeoutSeconds
+    }
     return Invoke-JobsSdkLiveProcess $start $TimeoutSeconds -Sanitize
 }
 function script:Receive-JobsSdkRoutedFile {
@@ -1003,7 +1195,13 @@ function script:Receive-JobsSdkRoutedFile {
     }
     [IO.File]::WriteAllText($metadataFile,(@{Uri=$Route.Uri;Validator=$Route.ETag}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
     $headers=$Destination+'.headers-'+[guid]::NewGuid().ToString('N')
-    $args=@('--fail','--location','--max-redirs','5','--proto','=https','--proto-redir','=https','--connect-timeout','15','--speed-time','30','--speed-limit','1','--retry','0','--output',$Destination,'--dump-header',$headers)
+    # 有备选时尽快换线。所有路线都已失败过时允许慢速续传，避免反复重头下载。
+    $limit = if ($Route.PSObject.Properties['SpeedGuard'] -and $Route.SpeedGuard) { '131072' } else { '1' }
+    $args=@('--disable','--fail','--location','--max-redirs','5','--proto','=https','--proto-redir','=https','--connect-timeout','15','--speed-time','20','--speed-limit',$limit,'--retry','0','--output',$Destination,'--dump-header',$headers)
+    if ($Route.PSObject.Properties['RetryHttp11'] -and $Route.RetryHttp11) {
+        $args += '--http1.1'
+        Write-JobsSdkRouteMessage '本轮重试使用 HTTP/1.1，保留已验证的续传数据。'
+    }
     if($offset-gt0){$args+=@('--continue-at',[string]$offset,'--header',('If-Range: "'+$Route.ETag+'"'))}
     if($Route.ProxyMode-ceq'direct'){$args+=@('--proxy','','--noproxy','*')}
     elseif($Route.ProxyMode-in@('configured-proxy','native-wininet')){$args+=@('--proxy',$Route.Proxy)}

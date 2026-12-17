@@ -1,5 +1,7 @@
 # 配置 [**Sourcetree**](https://www.sourcetreeapp.com/) 自定义脚本
 
+![Tool Sourcetree](https://img.shields.io/badge/tool-Sourcetree-0369a1) ![Type Custom Actions](https://img.shields.io/badge/type-Custom%20Actions-475569)
+
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 <!-- jobs-toc:start -->

@@ -43,7 +43,11 @@ open_terminal() {
 on run argv
   set entryPath to quoted form of item 1 of argv
   set projectPath to quoted form of item 2 of argv
-  set commandText to "/bin/zsh " & entryPath & " " & projectPath & " --terminal; jobsUpgradeStatus=$?; printf '\\n依赖升级退出码 %s\\n' \"$jobsUpgradeStatus\"; (exit \"$jobsUpgradeStatus\")"
+  set commandText to "/bin/zsh " & entryPath & " " & projectPath & " --terminal; jobsUpgradeStatus=$?; "
+  set commandText to commandText & "if [ -t 1 ] && [ -z \"${NO_COLOR+x}\" ] && [ \"${TERM:-dumb}\" != dumb ] && [ \"${PLAIN_OUTPUT:-0}\" != 1 ]; then "
+  set commandText to commandText & "if [ \"$jobsUpgradeStatus\" -eq 0 ]; then jobsUpgradeTone=32; else jobsUpgradeTone=31; fi; "
+  set commandText to commandText & "printf '\\n依赖升级退出码 \\033[1;%sm%s\\033[0m\\n' \"$jobsUpgradeTone\" \"$jobsUpgradeStatus\"; "
+  set commandText to commandText & "else printf '\\n依赖升级退出码 %s\\n' \"$jobsUpgradeStatus\"; fi; (exit \"$jobsUpgradeStatus\")"
   tell application "Terminal"
     do script commandText
     activate

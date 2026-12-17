@@ -73,6 +73,13 @@ function Format-JobsUrlText {
     }
     [void]$visible.Append($value.Substring($offset))
     $plain = $visible.ToString(); $starts = @{}; $ends = @{}
+    # 仅在显示层为退出码数字着色，保留原样式和纯文本日志。
+    $exitStarts = @{}; $exitEnds = @{}
+    foreach ($match in [regex]::Matches($plain, '(?i)(?:退出[码碼]|exit[ -]?code)[ \t]*(?:[：:=为][ \t]*)?([+-]?[0-9]+)(?![0-9]|\.[0-9]|[a-z_])')) {
+        $number = $match.Groups[1]
+        $exitStarts[$number.Index] = if ($number.Value -match '^[+-]?0+$') { '[1;32m' } else { '[1;31m' }
+        $exitEnds[$number.Index + $number.Length - 1] = $true
+    }
     foreach ($range in @(Get-JobsUrlRanges $plain)) { $starts[$range.Start] = $true; $ends[$range.End - 1] = $true }
     $escape = [string][char]27; $active = ''; $inUrl = $false; $output = New-Object Text.StringBuilder
     for ($index = 0; $index -le $plain.Length; $index++) {
@@ -95,7 +102,9 @@ function Format-JobsUrlText {
         }
         if ($index -eq $plain.Length) { break }
         if ($starts.ContainsKey($index)) { [void]$output.Append($escape + '[32;4m'); $inUrl = $true }
+        if (!$inUrl -and $exitStarts.ContainsKey($index)) { [void]$output.Append($escape + $exitStarts[$index]) }
         [void]$output.Append($plain[$index])
+        if (!$inUrl -and $exitEnds.ContainsKey($index)) { [void]$output.Append($escape + '[0m' + $active) }
         if ($ends.ContainsKey($index)) { [void]$output.Append($escape + '[0m' + $active); $inUrl = $false }
     }
     return $output.ToString()
@@ -109,6 +118,9 @@ function Format-JobsDisplayText {
     if ($Question) {
         $plain = Format-JobsUrlText $Text
         if ($plain.Length -eq 0) { return $plain }
+        if ($plain -match '(?i)(?:退出[码碼]|exit[ -]?code)[ \t]*(?:[：:=为][ \t]*)?([+-]?[0-9]+)(?![0-9]|\.[0-9]|[a-z_])') {
+            return Format-JobsUrlText ($escape + '[1;31m' + $plain + $escape + '[0m') -Color
+        }
         return ($escape + '[1;31m' + $plain + $escape + '[0m')
     }
 
@@ -784,7 +796,10 @@ function Get-JobsCodegenProtobufTools {
     $plugin=Join-Path $cache 'bin/protoc-gen-dart.bat'
     if ($list.ExitCode -ne 0 -or $list.StdOut -notmatch '(?m)^protoc_plugin\s+\S+\s*$' -or -not [IO.File]::Exists($plugin)) {
         $start=New-JobsFlutterToolStartInfo $Sdk.Dart @('pub','global','activate','protoc_plugin') $Project; $start.EnvironmentVariables['PUB_CACHE']=$cache
-        [void](Invoke-JobsSdkAcquireProcess $start 600 -Sanitize -Label '当前Dart SDK的私有protoc_plugin')
+        Import-JobsSdkDownloadRoute
+        [void](Invoke-JobsSdkAcquire -Label '当前Dart SDK的私有protoc_plugin' -Operation {
+            Invoke-JobsPubTool $start protoc_plugin 600 -Acquisition
+        })
         $list=Invoke-JobsSdkLiveProcess $listStart 120 -Sanitize
     }
     if ($list.ExitCode -ne 0 -or $list.StdOut -notmatch '(?m)^protoc_plugin\s+\S+\s*$' -or -not [IO.File]::Exists($plugin)) { throw '私有protoc_plugin准备后复检失败，未执行生成器。' }

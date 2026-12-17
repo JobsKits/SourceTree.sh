@@ -10,6 +10,274 @@
 # =====================================================================
 # Sourcetree 自定义动作可能只传脚本名，不传绝对路径；这里兜底找回真实脚本位置。
 # 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# >>> Jobs Homebrew regional downloads >>>
+# 仅在已决定下载时查出口。响应只取地区码，不记录 IP。
+jobs_brew_region() {
+  local region="" trace=""
+  trace="$(/usr/bin/curl -q -fsS --proto '=https' --connect-timeout 2 --max-time 3 --max-filesize 4096 \
+    https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null)" || trace=""
+  region="$(printf '%s\n' "$trace" | LC_ALL=C /usr/bin/awk '/^loc=/{n++; if ($0 ~ /^loc=[A-Z][A-Z]$/) code=substr($0,5)} END{if (n==1) print code}')"
+  case "$region" in XX|T1|'') printf '%s\n' unknown ;; *) printf '%s\n' "$region" ;; esac
+}
+
+# 保留用户环境和 brew.env 中的源、认证、代理与空值，不转发凭据。
+jobs_brew_pinned() {
+  local prefix="$1" cfg base="${XDG_CONFIG_HOME:-${HOMEBREW_XDG_CONFIG_HOME:-}}"
+  local keys='HOMEBREW_(API_DOMAIN|BOTTLE_DOMAIN|ARTIFACT_DOMAIN(_NO_FALLBACK)?|BREW_GIT_REMOTE|CORE_GIT_REMOTE|NO_INSTALL_FROM_API|CURLRC|CURL_PATH|CURL_SPEED_(TIME|LIMIT)|DOCKER_REGISTRY_(BASIC_AUTH_)?TOKEN|GITHUB_PACKAGES_AUTH)'
+  [ -z "${HOMEBREW_API_DOMAIN+x}\
+${HOMEBREW_BOTTLE_DOMAIN+x}\
+${HOMEBREW_ARTIFACT_DOMAIN+x}\
+${HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK+x}\
+${HOMEBREW_CURLRC+x}\
+${HOMEBREW_CURL_PATH+x}\
+${HOMEBREW_DOCKER_REGISTRY_TOKEN+x}\
+${HOMEBREW_DOCKER_REGISTRY_BASIC_AUTH_TOKEN+x}\
+${HOMEBREW_GITHUB_PACKAGES_AUTH+x}\
+${HOMEBREW_BREW_GIT_REMOTE+x}\
+${HOMEBREW_CORE_GIT_REMOTE+x}\
+${HOMEBREW_NO_INSTALL_FROM_API+x}\
+${HOMEBREW_CURL_SPEED_TIME+x}\
+${HOMEBREW_CURL_SPEED_LIMIT+x}" ] || return 0
+  if [ -n "$base" ]; then base="$base/homebrew"; else base="$HOME/.homebrew"; fi
+  for cfg in /etc/homebrew/brew.env "$prefix/etc/homebrew/brew.env" "$base/brew.env"; do
+    [ -e "$cfg" ] || continue
+    [ -r "$cfg" ] || return 0
+    /usr/bin/grep -Eiq "^[[:space:]]*(export[[:space:]]+)?($keys|(http|https|all|no)_proxy)[[:space:]]*(=|$)" "$cfg" && return 0
+  done
+  return 1
+}
+
+# 只采信完整的首段与文件类型。探测样本不写入 Homebrew 缓存。
+jobs_brew_sample() {
+  local url="$1" family="$2" sample="$3" stats magic
+  shift 3
+  case "$url" in
+    https://ghcr.io/v2/homebrew/core/*) set -- -H 'Authorization: Bearer QQ==' ;;
+    *) set -- ;;
+  esac
+  stats="$(/usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' "--$family" "$@" \
+    --connect-timeout 2 --max-time 4 --range 0-65535 --max-filesize 65536 \
+    -D "$sample.headers" -o "$sample" -w '%{http_code} %{size_download} %{speed_download}' "$url" 2>/dev/null)" || return 1
+  case "$stats" in '206 65536 '*) ;; *) return 1 ;; esac
+  LC_ALL=C /usr/bin/grep -Eiq '^content-range:[[:space:]]*bytes 0-65535/[0-9]+[[:space:]]*$' "$sample.headers" || return 1
+  magic="$(/usr/bin/od -An -tx1 -N2 "$sample" | /usr/bin/tr -d '[:space:]')"
+  case "$url/$magic" in *.json/7b*|*.json/5b*|*.tar.gz/1f8b|*/blobs/sha256:*/1f8b) ;; *) return 1 ;; esac
+  stats="${stats##* }"
+  printf '%s\n' "${stats%%.*}"
+}
+
+# 从当前 brew 解析的实际包名和摘要构造等价探测。未识别时仅验证 API。
+jobs_brew_object() {
+  local binary="$1" action="$2" item="" filename="" tag="" blob="" cached
+  local cache="${HOMEBREW_CACHE:-$HOME/Library/Caches/Homebrew}"
+  shift 2
+  for cached in "$cache"/api/internal/packages.*.jws.json; do
+    [ -f "$cached" ] || continue
+    cached="${cached##*/}"
+    case "$cached" in *[!a-zA-Z0-9._-]*) continue ;; esac
+    mirror_path="api/internal/$cached"
+    direct="https://formulae.brew.sh/$mirror_path"
+    break
+  done
+  case "$action" in install|upgrade|reinstall|fetch) ;; *) return 0 ;; esac
+  for item in "$@"; do
+    case "$item" in --cask|--build-from-source|-s) return 0 ;; -*) item=""; continue ;; *) break ;; esac
+  done
+  if [ -z "$item" ] && [ "$action" = upgrade ]; then
+    item="$("$binary" outdated --formula --quiet 2>/dev/null | /usr/bin/sed -n '1p')" || return 0
+  fi
+  item="${item#homebrew/core/}"
+  case "$item" in ''|-*|*[!a-zA-Z0-9_.@-]*) return 0 ;; esac
+  filename="$("$binary" --cache --formula "$item" 2>/dev/null)" || return 0
+  filename="${filename##*/}"
+  case "$filename" in *[!a-zA-Z0-9_.@-]*) return 0 ;; *--"$item"--*.bottle*.tar.gz) ;; *) return 0 ;; esac
+  filename="${filename#*--}"
+  tag="${filename%.bottle*}"
+  tag="${tag##*.}"
+  [ -x /usr/bin/jq ] || return 0
+  blob="$("$binary" info --formula --json=v2 "$item" 2>/dev/null | /usr/bin/jq -er --arg tag "$tag" --arg name "$item" '
+    .formulae[0] | select(.tap=="homebrew/core" and .name==$name) | .bottle.stable.files[$tag] |
+    select(.sha256 | test("^[a-f0-9]{64}$")) | select(.url==("https://ghcr.io/v2/homebrew/core/"+($name | gsub("@";"/"))+"/blobs/sha256:"+ .sha256)) | .url' 2>/dev/null)" || return 0
+  direct="$blob"
+  mirror_path="${item//@/%40}-${filename#*--}"
+}
+
+# 同一组 IPv4/IPv6 并行试取。仅明确大陆出口时探测境内镜像，重试也遵守地区限制。
+jobs_brew_routes() (
+  [ -z "${ZSH_VERSION:-}" ] || setopt LOCAL_OPTIONS NO_NOMATCH
+  local IFS=" " url=""
+  local binary="$1" prefix region group groups root family work speed best=0 pid pids="" n=0
+  local mirror_path=api/formula.jws.json direct=https://formulae.brew.sh/api/formula.jws.json
+  local tuna=https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles ustc=https://mirrors.ustc.edu.cn/homebrew-bottles
+  export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_API_AUTO_UPDATE_SECS=86400
+  prefix="$("$binary" --prefix 2>/dev/null)" || return 1
+  case "$prefix" in /*) ;; *) return 1 ;; esac
+  if jobs_brew_pinned "$prefix"; then printf '%s\n' pinned; return 0; fi
+  for url in "$@"; do
+    case "$url" in
+      "$binary"|homebrew/core/*|homebrew/cask/*) ;;
+      */*|--dry-run|--help) printf '%s\n' pinned; return 0 ;;
+    esac
+  done
+  region="${JOBS_DOWNLOAD_REGION:-$(jobs_brew_region)}"
+  groups=direct
+  case "$region" in
+    CN|cn)
+      groups="mirror direct"
+      [ -z "${JOBS_BREW_AVOID:-}" ] && [ "${JOBS_BREW_RETRY_ROUND:-1}" = 1 ] || groups=all ;;
+  esac
+  jobs_brew_object "$@" || return 1
+  work="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/jobs-brew-probe.XXXXXXXX")" || return 1
+  trap '/bin/rm -f -- "$work"/probe*; /bin/rmdir "$work" 2>/dev/null || :' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  printf 'Homebrew 出口 %s，探测 %s\n' "$region" "$mirror_path" >&2
+  : > "$work/probe0.ok" || return 1
+  for group in $(printf '%s\n' "$groups"); do
+    pids=""
+    for root in official "$tuna" "$ustc"; do
+      case "$group/$root" in direct/https:*|mirror/official) continue ;; esac
+      [ "$groups" = direct ] || [ "$root" != "${JOBS_BREW_AVOID:-}" ] || continue
+      url="$root/$mirror_path"
+      [ "$root" != official ] || url="$direct"
+      for family in ipv4 ipv6; do
+        n=$((n+1))
+        (
+          speed="$(jobs_brew_sample "$url" "$family" "$work/probe$n")" || exit 0
+          case "$speed" in ''|*[!0-9]*|0) exit 0 ;; esac
+          printf '%s %s %s\n' "$speed" "$root" "$family" > "$work/probe$n.ok"
+        ) &
+        pids="$pids $!"
+      done
+    done
+    for pid in $(printf '%s\n' "$pids"); do wait "$pid" || :; done
+    best="$(/usr/bin/awk '($1>m){m=$1} END{printf "%.0f",m+0}' "$work"/probe*.ok 2>/dev/null)" || best=0
+    [ "$best" -lt 131072 ] || break
+    [ "$group" != mirror ] || printf 'Homebrew 首选线路不可用或低于 128 KiB/s，检测备用源。\n' >&2
+  done
+  [ "$best" -gt 0 ] || return 1
+  LC_ALL=C /usr/bin/sort -nr "$work"/probe*.ok
+)
+# 下载配置仅在这次调用有效。原执行器留在当前 Shell，保留停止标记和安装归属。
+jobs_brew_via_route() {
+  local jobs_routes="" jobs_family="" jobs_source="" jobs_bps="" jobs_rc="" jobs_result=0
+  local jobs_round="${JOBS_BREW_RETRY_ROUND:-1}" jobs_limit=32768 jobs_seconds=25
+  local -a jobs_invocation
+  jobs_invocation=("$@")
+  while [ "$#" -gt 0 ]; do
+    case "${1##*/}" in brew) break ;; esac
+    shift
+  done
+  case "${2:-}" in
+    update|upgrade|install|fetch|reinstall)
+      jobs_routes="$(jobs_brew_routes "$@")" || {
+        jobs_result=$?
+        case "$jobs_result" in 129|130|143) return "$jobs_result" ;; esac
+        printf '%s\n' 'Homebrew 未取得有效样本，沿用原下载配置。' >&2
+      }
+      ;;
+  esac
+  if [ -z "$jobs_routes" ] || [ "$jobs_routes" = pinned ]; then
+    "${jobs_invocation[@]}"
+    return $?
+  fi
+  case "$jobs_round" in ''|*[!0-9]*) jobs_round=1 ;; esac
+  if [ "$jobs_round" -ge 3 ] && [ "$((jobs_round%3))" -eq 0 ]; then
+    printf '%s\n' 'Homebrew 本轮使用原下载路径和默认速度限制。' >&2
+    "${jobs_invocation[@]}"
+    return $?
+  fi
+  if [ "$jobs_round" -gt 1 ]; then
+    jobs_limit=8192
+    jobs_seconds=45
+    case "$jobs_routes" in *$'\n'*) jobs_routes="${jobs_routes#*$'\n'}" ;; esac
+  fi
+  IFS=' ' read -r jobs_bps jobs_source jobs_family <<< "${jobs_routes%%$'\n'*}"
+  case "$jobs_source" in
+    https://mirrors.*)
+      local -x HOMEBREW_API_DOMAIN="$jobs_source/api"
+      case " $* " in *' --cask '*|*' update '*) ;; *) local -x HOMEBREW_BOTTLE_DOMAIN="$jobs_source" ;; esac
+      ;;
+  esac
+  printf 'Homebrew %s → %s (%s, %s KiB/s)\n' "$2" "$jobs_source" "$jobs_family" "$((jobs_bps/1024))" >&2
+  jobs_rc="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/jobs-brew-curl.XXXXXXXX")" || return 1
+  if ! printf '%s\n' "--$jobs_family" '--connect-timeout 10' "--speed-time $jobs_seconds" "--speed-limit $jobs_limit" > "$jobs_rc"; then
+    /bin/rm -f -- "$jobs_rc"
+    return 1
+  fi
+  local -x HOMEBREW_CURLRC="$jobs_rc"
+  "${jobs_invocation[@]}" || jobs_result=$?
+  /bin/rm -f -- "$jobs_rc"
+  return "$jobs_result"
+}
+# 只在原调用方允许重试的单次获取内重新探测。
+jobs_brew_retry_route() {
+  JOBS_BREW_RETRY_ROUND="${attempt:-1}" jobs_brew_via_route "$@"
+}
+# 镜像安装器只在与独立官方内容逐字节一致后交给原安装路径。
+jobs_brew_installer() (
+  local download_status=0 dir official=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh region
+  dir="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/jobs-installer.XXXXXXXX")" || return 1
+  trap '/bin/rm -f -- "$dir/main" "$dir/mirror"; /bin/rmdir "$dir" 2>/dev/null || :' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  region="${JOBS_DOWNLOAD_REGION:-$(jobs_brew_region)}"
+  set -- -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 15 --speed-limit 8192 --speed-time 6
+  [ "$region" != cn ] || region=CN
+  if [ "$region" != CN ]; then
+    /usr/bin/curl "$@" "$official" -o "$dir/main" || {
+      download_status=$?
+      case "$download_status" in 129|130|143) return "$download_status" ;; esac
+      /bin/rm -f -- "$dir/main"
+    }
+    if [ "$download_status" -eq 0 ] && [ ! -s "$dir/main" ]; then
+      printf '%s\n' 'Homebrew 官方安装器响应为空，内容校验失败，未执行安装。' >&2
+      return 65
+    fi
+  fi
+  if [ ! -s "$dir/main" ]; then
+    if [ "$region" = CN ]; then
+      /usr/bin/curl "$@" https://mirrors.ustc.edu.cn/misc/brew-install.sh -o "$dir/mirror" || {
+        download_status=$?
+        case "$download_status" in 129|130|143) return "$download_status" ;; esac
+        /bin/rm -f -- "$dir/mirror"
+      }
+    fi
+    /usr/bin/curl "$@" -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repos/Homebrew/install/contents/install.sh?ref=HEAD' -o "$dir/main" || {
+      download_status=$?
+      case "$download_status" in 129|130|143) return "$download_status" ;; esac
+      /usr/bin/curl "$@" "$official" -o "$dir/main" || return $?
+    }
+    if [ -s "$dir/mirror" ] && /usr/bin/cmp -s "$dir/main" "$dir/mirror"; then
+      /bin/mv "$dir/mirror" "$dir/main" || return 1
+      printf '%s\n' 'Homebrew 中科大安装器已通过官方内容核对。' >&2
+    fi
+  fi
+  if [ "$(/usr/bin/head -1 "$dir/main")" != '#!/bin/bash' ] || ! /bin/bash -n "$dir/main"; then
+    printf '%s\n' 'Homebrew 官方安装器内容校验失败，未执行安装。' >&2
+    return 65
+  fi
+  /bin/cat "$dir/main"
+)
+# 官方元数据只用于锁定标签。镜像只取对应对象，暂存仓的 origin 保持不变。
+jobs_brew_release_route() {
+  local version="$1" round="$2" revision="" region="" mirror=""
+  [ -x /usr/bin/jq ] || return 0
+  jobs_brew_pinned "${HOMEBREW_PREFIX:-/usr/local}" && return 0
+  region="${JOBS_DOWNLOAD_REGION:-$(jobs_brew_region)}"
+  case "$region" in CN|cn) ;; *) return 0 ;; esac
+  case "$((round%3))" in
+    1) mirror=https://mirrors.tuna.tsinghua.edu.cn/git/homebrew/brew.git ;;
+    2) mirror=https://mirrors.ustc.edu.cn/brew.git ;;
+    *) return 0 ;;
+  esac
+  revision="$(/usr/bin/curl -q -fsS --max-time 5 --max-filesize 16384 "https://api.github.com/repos/Homebrew/brew/git/ref/tags/$version" 2>/dev/null |
+    /usr/bin/jq -er --arg tag "$version" 'select(.ref=="refs/tags/"+$tag) | .object.sha | select(test("^[0-9a-f]{40}$"))' 2>/dev/null)" || return 0
+  release_remote="$mirror"
+  release_ref="$revision"
+}
+# <<< Jobs Homebrew regional downloads <<<
+
 # >>> Jobs Homebrew install choice >>>
 # 输出安装诊断，避免混入返回的命令路径。
 # JOBS_FLUTTER_ROUTE_BEGIN
@@ -630,6 +898,16 @@ jobs_url_format() {
         urlStarts[offset + at] = 1; urlEnds[offset + at + length(url) - 1] = 1
         offset += at + length(url) - 1; rest = substr(visible, offset + 1)
       }
+      for (key in exitStarts) delete exitStarts[key]
+      for (key in exitEnds) delete exitEnds[key]
+      rest = visible; offset = 0
+      while (match(rest, /(退出码|退出状态码|[Ee]xit [Cc]ode|命令返回)[[:space:]:=：为]*-?[0-9]+/)) {
+        at = RSTART; size = RLENGTH; token = substr(rest, at, size)
+        match(token, /-?[0-9]+$/); token = substr(token, RSTART)
+        offset += at + size - 1
+        exitStarts[offset - length(token) + 1] = (token + 0 == 0 ? "[1;32m" : "[1;31m")
+        exitEnds[offset] = 1; rest = substr(visible, offset + 1)
+      }
       output = ""; inURL = 0
       for (idx = 1; idx <= length(visible) + 1; idx++) {
         if (idx in urlStyles) {
@@ -638,7 +916,9 @@ jobs_url_format() {
         }
         if (idx > length(visible)) break
         if (idx in urlStarts) { output = output esc "[32;4m"; inURL = 1 }
+        if (!inURL && idx in exitStarts) output = output esc exitStarts[idx]
         output = output substr(visible, idx, 1)
+        if (!inURL && idx in exitEnds) output = output esc "[0m" urlActive
         if (idx in urlEnds) { output = output esc "[0m" urlActive; inURL = 0 }
       }
       return output
@@ -751,6 +1031,16 @@ jobs_prompt_format() {
         urlStarts[offset + at] = 1; urlEnds[offset + at + length(url) - 1] = 1
         offset += at + length(url) - 1; rest = substr(visible, offset + 1)
       }
+      for (key in exitStarts) delete exitStarts[key]
+      for (key in exitEnds) delete exitEnds[key]
+      rest = visible; offset = 0
+      while (match(rest, /(退出码|退出状态码|[Ee]xit [Cc]ode|命令返回)[[:space:]:=：为]*-?[0-9]+/)) {
+        at = RSTART; size = RLENGTH; token = substr(rest, at, size)
+        match(token, /-?[0-9]+$/); token = substr(token, RSTART)
+        offset += at + size - 1
+        exitStarts[offset - length(token) + 1] = (token + 0 == 0 ? "[1;32m" : "[1;31m")
+        exitEnds[offset] = 1; rest = substr(visible, offset + 1)
+      }
       output = ""; inURL = 0
       for (idx = 1; idx <= length(visible) + 1; idx++) {
         if (idx in urlStyles) {
@@ -759,7 +1049,9 @@ jobs_prompt_format() {
         }
         if (idx > length(visible)) break
         if (idx in urlStarts) { output = output esc "[32;4m"; inURL = 1 }
+        if (!inURL && idx in exitStarts) output = output esc exitStarts[idx]
         output = output substr(visible, idx, 1)
+        if (!inURL && idx in exitEnds) output = output esc "[0m" urlActive
         if (idx in urlEnds) { output = output esc "[0m" urlActive; inURL = 0 }
       }
       return output
@@ -872,8 +1164,20 @@ jfs_route_cache_init() {
 # 审计不回显URL凭据或查询串，stdout始终留给SDK自身及机器输出。
 jfs_route_note() {
     local output=""
-    output="$(print -r -- "$2" | /usr/bin/perl -pe 's{([a-z][a-z0-9+.-]*://)[^\s/@]+@}{$1***@}ig; s{(https?://[^\s?#]+)[?#][^\s]*}{$1?[已省略]}ig; s{\e\[[0-9;?]*[ -/]*[@-~]}{}g')"
-    print -u2 -r -- "$output"
+    output="$(print -r -- "$2" | /usr/bin/perl -CSDA -Mutf8 -pe 's{([a-z][a-z0-9+.-]*://)[^\s/@]+@}{$1***@}ig; s{([a-z][a-z0-9+.-]*://[^\s?#，。；（）]+)[?#][^\s，。；（）]*}{$1?[已省略]}ig; s{\e\[[0-9;?]*[ -/]*[@-~]}{}g')"
+    # 逐候选诊断只写日志，终端每轮汇总一次。
+    if [[ "${3:-}" == detail ]]; then
+        [[ -z "$1" ]] || print -r -- "$output" >> "$1"
+        return 0
+    fi
+    local visible="$output" tone=31
+    if [[ -t 2 && -n "${TERM:-}" && "$TERM" != dumb && ${+NO_COLOR} == 0 && "${PLAIN_OUTPUT:-0}" != 1 &&
+          "${IS_SOURCETREE_RUNTIME:-0}" != 1 && "${3:-}" == <-> ]]; then
+        [[ "$3" != 0 ]] || tone=32
+        local colored=$'\e['"${tone}m$3"$'\e[0m'
+        visible="${output/（$3）/（$colored）}"
+    fi
+    print -r -- "$visible" | jobs_url_stream >&2
     [[ -z "$1" ]] || print -r -- "$output" >> "$1"
 }
 # 只回收本轮创建的子树，避免中断后留下SDK下载者。
@@ -895,6 +1199,23 @@ function run(a) {
     function clean(v) { v=String(v===undefined?'':v); if(/[\x00-\x1f\x7f]/.test(v)) throw Error('字段含控制字符'); return v; }
     function sha(v) { return /^[0-9a-f]{40}$/i.test(v||'') ? v.toLowerCase() : ''; }
     function version(v) { return /^v?\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(v||'') ? v : ''; }
+    if(a[0]==='publish-checkout') {
+        if (!$.NSFileManager.defaultManager.moveItemAtPathToPathError(a[1],a[2],null)) throw Error('目标已存在或无法放入 FVM 缓存');
+        return 'installed';
+    }
+    if(a[0]==='stable-git-release') {
+        var m=json(a[1]), wanted=a[2], current=m.current_release && sha(m.current_release.stable);
+        var rows=m.releases.filter(function(r) {return r.channel==='stable' && /^\d+\.\d+\.\d+$/.test(r.version) && sha(r.hash) &&
+            (wanted==='stable' ? current && r.hash===current : r.version===wanted.replace(/^v/,''));});
+        if (!rows.length || rows.some(function(r){return r.hash!==rows[0].hash || r.version!==rows[0].version;})) throw Error('官方正式版标签和提交不唯一');
+        return rows[0].version+'\t'+rows[0].hash;
+    }
+    if(a[0]==='release-list') {
+        var list=json(a[1]);
+        if(!list.current_release || !sha(list.current_release.stable) || !Array.isArray(list.releases) ||
+           !list.releases.some(function(r){return r.hash===list.current_release.stable && version(r.version);})) throw Error('发布清单无有效 stable');
+        return 'valid';
+    }
     if(a[0]==='json-valid') { json(a[1]); return 'valid'; }
     if(a[0]==='identity') {
         var root=a[1], wanted=a[2], engine=sha(a[4]) || (!a[4] ? sha(text(root+'/bin/internal/engine.version').trim()) : '');
@@ -933,7 +1254,7 @@ function run(a) {
         return [m.size,hex].join('\t');
     }
     if(a[0]==='probe') {
-        var headers=text(a[1]), metrics=text(a[3]).trim().split('\t'), body=$.NSData.dataWithContentsOfFile(a[2]);
+        var headers=text(a[1]).replace(/\r\n/g,'\n').trim().split(/\n\n(?=HTTP\/)/i).pop(), metrics=text(a[3]).trim().split('\t'), body=$.NSData.dataWithContentsOfFile(a[2]);
         if(!body) throw Error('无样本');
         var size=Number(body.length),code=Number(metrics[0]),total=Number(a[4]),md5=a[5],kind=a[6];
         var ranges=headers.match(/content-range:\s*bytes\s+0-(\d+)\/(\d+)/ig)||[],range=ranges.length?/0-(\d+)\/(\d+)/.exec(ranges[ranges.length-1]):null;
@@ -941,7 +1262,7 @@ function run(a) {
         else if(code!==206 || !range || Number(range[2])<=0 || Number(range[1])>=Number(range[2]) || (total&&Number(range[2])!==total)) throw Error('非匹配206/对象总长');
         if(!size || size>262144 || (kind!=='source'&&size<Math.min(4096,total||4096))) throw Error('样本长度无效');
         if(kind!=='source' && range && Number(a[8])===0 && size!==Number(range[1])+1) throw Error('完整样本与Range长度不一致');
-        var etags=headers.match(/etag:\s*(?:W\/)?"?([a-f0-9]{32})"?/ig)||[],etag=etags.length?/([a-f0-9]{32})/i.exec(etags[etags.length-1])[1].toLowerCase():'';
+        var etagMatch=/^etag:[ \t]*"([a-f0-9]{32})"[ \t]*$/im.exec(headers),etag=etagMatch?etagMatch[1].toLowerCase():'';
         if(md5 && etag!==md5) throw Error('ETag与官方对象MD5不一致');
         var preview=ObjC.unwrap($.NSString.alloc.initWithDataEncoding(body,$.NSISOLatin1StringEncoding))||'';
         if(kind==='source') { if(/^\s*(?:<!doctype\s+html|<html|\{\s*"error")/i.test(preview)) throw Error('错误页面'); if(a[7] && preview.indexOf(a[7])<0) throw Error('原始来源正文未匹配预期'); }
@@ -964,6 +1285,7 @@ JXA
 # 当前已设置代理（含空值）优先；候选只来自当前启用的系统代理配置。
 jfs_route_candidates() {
     local name="" configured=0 settings="" kind="" enabled="" host="" port="" scheme=""
+    local endpoint=''
     JFS_PROXY_MODES=() JFS_PROXY_URLS=()
     for name in HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy; do
         (( ${+parameters[$name]} )) && configured=1
@@ -983,7 +1305,10 @@ jfs_route_candidates() {
         [[ "$enabled" == 1 && "$port" == <-> && "$port" -gt 0 && "$port" -le 65535 && "$host" =~ '^[A-Za-z0-9_.:-]+$' ]] || continue
         scheme=http; [[ "$kind" != SOCKS ]] || scheme=socks5h
         [[ "$host" != *:* || "$host" == \[*\] ]] || host="[$host]"
-        JFS_PROXY_MODES+=(proxy) JFS_PROXY_URLS+=("$scheme://$host:$port")
+        # HTTP 与 HTTPS 可能共用一个系统代理，同端口的 SOCKS 仍是独立路线。
+        endpoint="$scheme://${(L)host}:$port"
+        (( ${JFS_PROXY_URLS[(Ie)$endpoint]} )) && continue
+        JFS_PROXY_MODES+=(proxy) JFS_PROXY_URLS+=("$endpoint")
     done
 }
 # 只在探测或真实SDK子进程内调用；原本有显式代理时mode=env不改任何key。
@@ -1003,29 +1328,157 @@ jfs_route_curl() {
 }
 # 小型官方JSON通过原有网络候选获取，最终还需按具体对象身份解析。
 jfs_route_fetch_json() {
-    local url="$1" output="$2" index=0 task="" result=1
+    local url="$1" output="$2" index=0 result=1
     local -a tasks=()
     for (( index=1; index<=${#JFS_PROXY_MODES}; index++ )); do
-        ( jfs_route_curl "$JFS_PROXY_MODES[index]" "$JFS_PROXY_URLS[index]" --max-filesize 2097152 --output "$output.$index" "$url" >/dev/null 2> "$output.$index.error" ) &
+        ( : > "$output.$index" && jfs_route_curl "$JFS_PROXY_MODES[index]" "$JFS_PROXY_URLS[index]" --speed-limit 32768 --speed-time 4 --max-filesize 2097152 --output "$output.$index" "$url" >/dev/null 2> "$output.$index.error" ) &
         tasks+=($!)
     done
-    for task in "${tasks[@]}"; do wait "$task" 2>/dev/null || true; done
-    for (( index=1; index<=${#JFS_PROXY_MODES}; index++ )); do
-        if [[ -s "$output.$index" ]] && jfs_route_data json-valid "$output.$index" >/dev/null 2>&1; then /bin/cp "$output.$index" "$output"; return 0; fi
+    for (( index=1; index<=${#tasks}; index++ )); do
+        wait "$tasks[index]" 2>/dev/null || continue
+        if (( result )) && [[ -s "$output.$index" ]] && jfs_route_data json-valid "$output.$index" >/dev/null 2>&1; then
+            if /bin/cp "$output.$index" "$output"; then
+                result=0
+                (( ! ${+JFS_JSON_ROUTE} )) || JFS_JSON_ROUTE=$index
+            fi
+        fi
     done
     return "$result"
 }
-# 从SDK实际元数据取得realm与默认源；显式用户源优先，fork自有默认源不替换。
+# 只取出口地区，不记录完整响应。显式出口、代理和私有 SDK 源保持原样。
+jfs_route_region() {
+    local log_file="$1" location="${JOBS_DOWNLOAD_REGION:-}" reason=""
+    if [[ -z "$location" ]]; then
+        location="$(
+            setopt PIPE_FAIL
+            "${JOBS_FLUTTER_ROUTE_CURL:-/usr/bin/curl}" -q -fsS --connect-timeout 2 --max-time 3 --max-filesize 4096 \
+                https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null |
+                LC_ALL=C /usr/bin/awk '/^loc=/ {n++; if ($0 ~ /^loc=[A-Z][A-Z]$/) code=substr($0,5)} END {if (n==1) print code}'
+        )" || location=""
+    fi
+    case "$location" in
+        CN|cn) JFS_REGION=CN; reason='大陆，优先可信国内镜像' ;;
+        ''|XX|T1) JFS_REGION=unknown; reason='未知，仅用官方公共来源' ;;
+        [A-Z][A-Z]|overseas|OVERSEAS) JFS_REGION=overseas; reason='境外，仅用官方公共来源' ;;
+        *) JFS_REGION=unknown; reason='未知，仅用官方公共来源' ;;
+    esac
+    if [[ "${JFS_PREVIOUS_REGION:-}" != "$JFS_REGION" ]]; then
+        jfs_route_note "$log_file" "▶ SDK 下载出口地区$reason。低速或失败时换用已核验的路线。"
+    fi
+}
+
+# 公开发布记录和 SDK 制品分别选路。用户指定镜像或空值时不自动加入其它来源。
+jfs_route_manifest_urls() {
+    local object='flutter_infra_release/releases/releases_macos.json'
+    local api='https://www.googleapis.com/storage/v1/b/flutter_infra_release/o/releases%2Freleases_macos.json?alt=media'
+    local base="${FLUTTER_STORAGE_BASE_URL:-https://storage.googleapis.com}"
+    if (( ${+FLUTTER_STORAGE_BASE_URL} )); then
+        JFS_MANIFEST_URLS=("${base%/}/$object")
+    elif [[ "${JFS_REGION:-unknown}" == CN ]]; then
+        JFS_MANIFEST_URLS=("https://storage.flutter-io.cn/$object" "https://mirror.sjtu.edu.cn/$object" "$base/$object" "$api")
+    else
+        JFS_MANIFEST_URLS=("$base/$object" "$api")
+    fi
+}
+
+# 正式清单沿用完整 JSON 校验，失败响应不写入 stdout，也不复用上一次的输出。
+jfs_route_releases() (
+    local log_file="$1" url="" delay=2 JFS_MODE=metadata JFS_CURL_CONFIG=0 JFS_REGION=unknown JFS_JSON_ROUTE=1 result=0
+    shift
+    local -a JFS_MANIFEST_URLS JFS_PROXY_MODES JFS_PROXY_URLS
+    local scratch="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/JobsFlutterManifest.XXXXXX")"
+    [[ -d "$scratch" ]] || return 1
+    trap '[[ "${scratch:t}" != JobsFlutterManifest.* ]] || /bin/rm -r -- "$scratch"' EXIT
+    while true; do
+        jfs_route_candidates
+        (( ${+FLUTTER_STORAGE_BASE_URL} )) || jfs_route_region "$log_file"
+        jfs_route_manifest_urls
+        for url in "${JFS_MANIFEST_URLS[@]}"; do
+            jfs_route_note "$log_file" "▶ 请求 Flutter 版本清单 $url"
+            if jfs_route_fetch_json "$url" "$scratch/manifest" &&
+               jfs_route_data release-list "$scratch/manifest" >/dev/null 2>&1; then
+                if (( ! $# )); then
+                    /bin/cat "$scratch/manifest"
+                    return $?
+                fi
+                # FVM 的输出格式由 FVM 自己生成，仅传递已验证的下载来源。
+                result=0
+                (
+                    if (( ! ${+FLUTTER_STORAGE_BASE_URL} )); then
+                        case "$url" in
+                            https://www.googleapis.com/*) export FLUTTER_STORAGE_BASE_URL=https://storage.googleapis.com ;;
+                            *) export FLUTTER_STORAGE_BASE_URL="${url%/flutter_infra_release/*}" ;;
+                        esac
+                    fi
+                    jfs_route_apply_proxy "$JFS_PROXY_MODES[JFS_JSON_ROUTE]" "$JFS_PROXY_URLS[JFS_JSON_ROUTE]"
+                    "$@"
+                ) > "$scratch/fvm.out" 2> "$scratch/fvm.err" || result=$?
+                /bin/cat "$scratch/fvm.err" >&2
+                case "$result" in
+                    0) /bin/cat "$scratch/fvm.out"; return $? ;;
+                    126|127|129|130|131|137|143) return "$result" ;;
+                esac
+                # FVM 参数、权限等本地错误原码返回，失败尝试的半截 JSON 不混入标准输出。
+                /usr/bin/grep -Eiq 'network|timed? ?out|SocketException|Connection|HTTP|download|failed host lookup|TLS|SSL' \
+                    "$scratch/fvm.err" "$scratch/fvm.out" || return "$result"
+                jfs_route_note "$log_file" "⚠ FVM 获取清单失败（$result），检查下一来源。" "$result"
+                continue
+            fi
+            jfs_route_note "$log_file" '⚠ 清单超时、不可达或内容无效，检查备用路线。'
+        done
+        jfs_route_note "$log_file" "⚠ 清单暂不可用，${delay} 秒后重新探测，Ctrl+C 取消。"
+        /bin/sleep "$delay" || return 130
+        (( delay >= 30 )) || delay=$(( delay < 15 ? delay * 2 : 30 ))
+    done
+)
+
+# 只有有效速率达标的路线享有地区偏好。其余候选按实际吞吐和首字节排序。
+jfs_route_priority() {
+    local base="$1" mode="$2" speed="$3" latency="$4"
+    JFS_PRIORITY=0
+    [[ "$mode" != proxy ]] || return 0
+    if [[ "$JFS_MODE" == git ]]; then
+        if [[ "$JFS_REGION" == overseas ]] && (( latency < 3 )); then JFS_PRIORITY=1; fi
+    elif (( speed >= 131072 && latency < 3 )); then
+        case "$JFS_REGION:$base" in
+            CN:https://storage.flutter-io.cn|CN:https://mirror.sjtu.edu.cn|overseas:https://storage.googleapis.com|unknown:https://storage.googleapis.com) JFS_PRIORITY=1 ;;
+        esac
+    fi
+    return 0
+}
+
+# 已就绪的 Dart 不需要查询出口或探测下载来源。
+jfs_route_dart_ready() {
+    [[ "$JFS_MODE" == dart && -n "$JFS_ENGINE" && -x "$JFS_SDK_ROOT/bin/cache/dart-sdk/bin/dart" &&
+       -f "$JFS_SDK_ROOT/bin/cache/engine-dart-sdk.stamp" && "$(<"$JFS_SDK_ROOT/bin/cache/engine-dart-sdk.stamp")" == "$JFS_ENGINE" ]]
+}
+
+# 先按本轮出口限制自动候选，再读缓存。显式源与 fork 自有来源保持原样。
 jfs_route_bases() {
     JFS_BASES=('')
-    [[ "$JFS_MODE" != git && "$JFS_MODE" != source ]] || return 0
+    JFS_REGION=unknown
+    if [[ "$JFS_MODE" == git || "$JFS_MODE" == source ]]; then
+        if [[ "${JFS_FVM_MIRROR_ELIGIBLE:-0}" == 1 || ${#JFS_PROXY_MODES} -gt 1 ]]; then
+            jfs_route_region "$JFS_ROUTE_LOG"
+        fi
+        return 0
+    fi
     JFS_SDK_DEFAULT_BASE="$(jfs_route_data sdk-base "$JFS_SDK_ROOT" 2>/dev/null)"
     if (( ${+FLUTTER_STORAGE_BASE_URL} )); then
         JFS_BASES=("${FLUTTER_STORAGE_BASE_URL:-https://storage.googleapis.com}")
-    elif [[ -n "$JFS_SDK_DEFAULT_BASE" && "$JFS_SDK_DEFAULT_BASE" != https://storage.googleapis.com && "$JFS_SDK_DEFAULT_BASE" != https://storage.flutter-io.cn ]]; then
+    elif [[ -n "$JFS_SDK_DEFAULT_BASE" && "$JFS_SDK_DEFAULT_BASE" != https://storage.googleapis.com && "$JFS_SDK_DEFAULT_BASE" != https://storage.flutter-io.cn && "$JFS_SDK_DEFAULT_BASE" != https://mirror.sjtu.edu.cn ]]; then
         JFS_BASES=("$JFS_SDK_DEFAULT_BASE")
     else
-        JFS_BASES=(https://storage.googleapis.com https://storage.flutter-io.cn)
+        if [[ -z "$JFS_REALM" && -z "${FLUTTER_PREBUILT_ENGINE_VERSION:-}" &&
+              ( ( "$JFS_MODE" == archive && -n "$JFS_REQUESTED_VERSION" ) || -n "$JFS_ENGINE" ) ]] && ! jfs_route_dart_ready; then
+            jfs_route_region "$JFS_ROUTE_LOG"
+        fi
+        if [[ "$JFS_REGION" == CN ]]; then
+            JFS_BASES=(https://storage.googleapis.com https://storage.flutter-io.cn)
+        else
+            JFS_BASES=(https://storage.googleapis.com https://storage-download.googleapis.com)
+            JFS_SDK_DEFAULT_BASE=https://storage.googleapis.com
+        fi
     fi
 }
 # 只有真实官方origin或公开元数据证明，才把未显式授权的对象发给公共镜像。
@@ -1062,8 +1515,11 @@ jfs_route_target() {
     identity="$(jfs_route_data identity "$JFS_SDK_ROOT" "$JFS_VERSION" "$JFS_ARCH" "${FLUTTER_PREBUILT_ENGINE_VERSION:-}")" || return 1
     JFS_VERSION="${identity%%$'\t'*}" JFS_ENGINE="${identity#*$'\t'}" JFS_WARM=0 JFS_IDENTITY_UNRESOLVED=0
     JFS_REALM="$(jfs_route_data realm "$JFS_SDK_ROOT" "${FLUTTER_REALM:-}" 2>/dev/null)" || return 2
-    if [[ "$JFS_MODE" == dart && -n "$JFS_ENGINE" && -x "$JFS_SDK_ROOT/bin/cache/dart-sdk/bin/dart" && -f "$JFS_SDK_ROOT/bin/cache/engine-dart-sdk.stamp" && "$(<"$JFS_SDK_ROOT/bin/cache/engine-dart-sdk.stamp")" == "$JFS_ENGINE" ]]; then JFS_WARM=1; return 0; fi
-    if [[ "$JFS_MODE" == git || "$JFS_MODE" == source ]]; then [[ -n "$JFS_SOURCE_URL" ]] || return 2; return 0; fi
+    if jfs_route_dart_ready; then JFS_WARM=1; return 0; fi
+    if [[ "$JFS_MODE" == git || "$JFS_MODE" == source ]]; then
+        [[ -n "$JFS_SOURCE_URL" ]] || return 2
+        return 0
+    fi
     JFS_OBJECT="" JFS_SHA="" JFS_SIZE="" JFS_MD5="" JFS_TRUST_NOTE="" JFS_PUBLIC_EVIDENCE=0
     local private_target=0
     if (( ${#JFS_BASES}==1 )) && [[ "$JFS_BASES[1]" != https://storage.googleapis.com && "$JFS_BASES[1]" != https://storage.flutter-io.cn ]]; then private_target=1; fi
@@ -1084,22 +1540,23 @@ jfs_route_target() {
         [[ -z "$JFS_REALM" ]] || JFS_OBJECT="$JFS_REALM/$JFS_OBJECT"
     else
         manifest="$JFS_PROBE_DIR/releases.json"
-        if jfs_route_fetch_json 'https://www.googleapis.com/storage/v1/b/flutter_infra_release/o/releases%2Freleases_macos.json?alt=media' "$manifest" &&
-           details="$(jfs_route_data manifest "$manifest" "${JFS_VERSION:-stable}" "$JFS_ARCH" 2>/dev/null)"; then
-            manifest_source='Google官方发布清单'
-        else
+        local -a JFS_MANIFEST_URLS
+        jfs_route_manifest_urls
+        for base in "${JFS_MANIFEST_URLS[@]}"; do
+            if jfs_route_fetch_json "$base" "$manifest" &&
+               details="$(jfs_route_data manifest "$manifest" "${JFS_VERSION:-stable}" "$JFS_ARCH" 2>/dev/null)"; then
+                manifest_source="$base"
+                break
+            fi
             details=""
-            for base in "${JFS_BASES[@]}"; do
-                if jfs_route_fetch_json "${base%/}/flutter_infra_release/releases/releases_macos.json" "$manifest" &&
-                   details="$(jfs_route_data manifest "$manifest" "${JFS_VERSION:-stable}" "$JFS_ARCH" 2>/dev/null)"; then
-                    manifest_source="$base 发布清单"; break
-                fi
-            done
-        fi
+            jfs_route_note "$JFS_ROUTE_LOG" "⚠ 发布清单超时、无效或缺少目标版本，尝试备用来源。$base"
+        done
         [[ -n "$details" ]] || return 1
         IFS=$'\t' read -r JFS_VERSION JFS_OBJECT JFS_SHA JFS_ENGINE <<< "$details"
         JFS_TRUST_NOTE="发布SHA来源：$manifest_source；具体版本/宿主架构已匹配。"
-        case "$manifest_source" in Google*|https://storage.googleapis.com*|https://storage.flutter-io.cn*) JFS_PUBLIC_EVIDENCE=1 ;; esac
+        case "$manifest_source" in
+            https://www.googleapis.com/*|https://storage.googleapis.com/*|https://storage.flutter-io.cn/*|https://mirror.sjtu.edu.cn/*) JFS_PUBLIC_EVIDENCE=1 ;;
+        esac
     fi
     # 自定义显式源或fork源不向Google泄露其私有engine，也不宣称官方等价。
     if (( ${#JFS_BASES}==1 )) && [[ "$JFS_BASES[1]" != https://storage.googleapis.com && ( "$JFS_BASES[1]" != https://storage.flutter-io.cn || -n "$JFS_REALM" || -n "${FLUTTER_PREBUILT_ENGINE_VERSION:-}" ) ]]; then
@@ -1131,7 +1588,7 @@ jfs_route_probe() (
         /usr/bin/env GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 "${JOBS_FLUTTER_ROUTE_GIT:-/usr/bin/git}" -c protocol.version=2 ls-remote --exit-code "$JFS_SOURCE_URL" "$ref" > "$prefix.body" 2> "$prefix.error" &
         pid=$!
         while /bin/kill -0 "$pid" 2>/dev/null; do
-            if (( EPOCHREALTIME-started>=6 )); then jfs_route_stop_tree "$pid"; wait "$pid" 2>/dev/null; return 124; fi
+            if (( EPOCHREALTIME-started>=${JFS_GIT_PROBE_TIMEOUT:-6} )); then jfs_route_stop_tree "$pid"; wait "$pid" 2>/dev/null; return 124; fi
             /bin/sleep 0.1
         done
         wait "$pid" || return $?
@@ -1153,7 +1610,7 @@ jfs_route_key() {
     unsetopt NOUNSET
     local name="" cache_engine="$JFS_ENGINE"
     [[ "$JFS_MODE" != archive ]] || cache_engine=""
-    { print -r -- "private-identity-v2|$JFS_SDK_ROOT|$JFS_REQUESTED_VERSION|$JFS_ARCH|$cache_engine|${JFS_MODE/(dart|platform)/artifact}|$JFS_REALM|$JFS_SDK_DEFAULT_BASE|$JFS_SOURCE_URL|${JOBS_FLUTTER_ROUTE_GIT_REF:-}|${JOBS_FLUTTER_ROUTE_EXPECTED_TEXT:-}"
+    { print -r -- "region-route-v4|$JFS_REGION|${JOBS_DOWNLOAD_REGION:-}|$JFS_SDK_ROOT|$JFS_REQUESTED_VERSION|$JFS_ARCH|$cache_engine|${JFS_MODE/(dart|platform)/artifact}|$JFS_REALM|$JFS_SDK_DEFAULT_BASE|$JFS_SOURCE_URL|${JOBS_FLUTTER_ROUTE_GIT_REF:-}|${JOBS_FLUTTER_ROUTE_EXPECTED_TEXT:-}"
       [[ ! -f "${JOBS_FLUTTER_ROUTE_CURL_CONFIG:-}" ]] || /usr/bin/shasum -a 256 "$JOBS_FLUTTER_ROUTE_CURL_CONFIG"
       for name in FLUTTER_STORAGE_BASE_URL PUB_HOSTED_URL FLUTTER_REALM HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy NO_PROXY no_proxy; do print -r -- "$name:${+parameters[$name]}:${(P)name}"; done
     } | /usr/bin/shasum -a 256 | /usr/bin/awk '{print $1}'
@@ -1183,7 +1640,12 @@ jobs_flutter_route_prepare() {
     setopt LOCAL_OPTIONS
     unsetopt NOUNSET
     local sdk="$1" version="$2" log_file="$3" mode="${4:-${JOBS_FLUTTER_ROUTE_MODE:-dart}}" attempt=1 delay=2 now=0 key="" cache="" data="" base="" id=0 index=0 task="" best="" speed=0 ttfb=0 bytes=0 best_speed=-1 best_ttfb=999 result=0
-    local -a bases=() tasks=() ids=() candidate_bases=() candidate_modes=() candidate_proxies=()
+    local JFS_PRIORITY=0 best_priority=-1 selected_reason=""
+    JFS_REGION=unknown
+    local -a bases=() tasks=() ids=() candidate_bases=() candidate_modes=() candidate_proxies=() probe_codes=()
+    local JFS_PREVIOUS_REGION="" JFS_GIT_PROBE_TIMEOUT=6 previous_target="" target_info="" limits=""
+    local failures="" reason="" timed_out=0 missing_ref=0 interrupted=0
+    JFS_WARM=0
     JFS_SDK_ROOT="$sdk" JFS_REQUESTED_VERSION="$version" JFS_VERSION="$version" JFS_MODE="$mode" JFS_SOURCE_URL="${JOBS_FLUTTER_ROUTE_SOURCE_URL:-}" JFS_ENGINE="" JFS_ARCH="" JFS_OBJECT="" JFS_SHA="" JFS_SIZE="" JFS_MD5=""
     case "$mode" in dart|platform|archive|git|source) ;; *) return 2 ;; esac
     if [[ "$mode" == git || "$mode" == source ]]; then [[ -n "$JFS_SOURCE_URL" && "$JFS_SOURCE_URL" != *$'\n'* ]] || return 2; fi
@@ -1192,24 +1654,27 @@ jobs_flutter_route_prepare() {
     while true; do
         JFS_PROBE_DIR="$(/usr/bin/mktemp -d "$JFS_ROUTE_CACHE_DIR/probe.XXXXXX")" || return 1
         jfs_route_candidates
-        jfs_route_bases
         JFS_REALM="$(jfs_route_data realm "$JFS_SDK_ROOT" "${FLUTTER_REALM:-}" 2>/dev/null)" || return 2
         JFS_ARCH=x64; [[ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]] || JFS_ARCH=arm64
         local local_identity=""
         local_identity="$(jfs_route_data identity "$JFS_SDK_ROOT" "$JFS_REQUESTED_VERSION" "$JFS_ARCH" "${FLUTTER_PREBUILT_ENGINE_VERSION:-}")" || return 2
         JFS_ENGINE="${local_identity#*$'\t'}"
-        key="$(jfs_route_key)"; cache="$JFS_ROUTE_CACHE_DIR/$key.json"; JFS_ROUTE_SELECTED_CACHE="$cache"; JFS_ROUTE_FAILED_FILE="$JFS_ROUTE_CACHE_DIR/$key.failed"; JFS_ROUTE_LOG="$log_file"; now="$(/bin/date +%s)"
+        JFS_ROUTE_LOG="$log_file"
+        jfs_route_bases
+        key="$(jfs_route_key)"; cache="$JFS_ROUTE_CACHE_DIR/$key.json"; JFS_ROUTE_SELECTED_CACHE="$cache"; JFS_ROUTE_FAILED_FILE="$JFS_ROUTE_CACHE_DIR/$key.failed"; now="$(/bin/date +%s)"
         local source_count=${#JFS_BASES}
         JFS_ROUTE_ROTATION_ALLOWED=0
         (( source_count*${#JFS_PROXY_MODES}>1 )) && JFS_ROUTE_ROTATION_ALLOWED=1
         if data="$(jfs_route_data cache-read "$cache" "$key" "$now" 2>/dev/null)"; then
-            jfs_route_note "$log_file" "✓ 复用本任务300秒内同版本/架构/配置的SDK路线；无需重复联网测速。"
+            jfs_route_note "$log_file" "✓ 复用本任务300秒内同出口地区/版本/架构/配置的SDK路线；无需重复联网测速。"
             jfs_route_apply_cache "$data"; return 0
         fi
-        if [[ "$mode" != dart || -z "$JFS_ENGINE" || ! -x "$JFS_SDK_ROOT/bin/cache/dart-sdk/bin/dart" || ! -f "$JFS_SDK_ROOT/bin/cache/engine-dart-sdk.stamp" || "$(<"$JFS_SDK_ROOT/bin/cache/engine-dart-sdk.stamp")" != "$JFS_ENGINE" ]]; then
+        if (( attempt == 1 )) && ! jfs_route_dart_ready; then
             jfs_route_note "$log_file" "▶ SDK网络准备第${attempt}轮：仅本轮进程使用原有源/代理候选，显式值及空值保留；系统/Git/Shell配置不变，退出目标进程即撤回。"
         fi
+        failures="未取得目标元数据" reason=""
         if jfs_route_target; then
+            JFS_PREVIOUS_REGION="${JFS_REGION:-}"
             if (( JFS_WARM )); then
                 if [[ "${JFS_IDENTITY_UNRESOLVED:-0}" == 1 ]]; then
                     jfs_route_note "$log_file" 'ℹ SDK制品身份及原Git来源尚未解析；保留显式源、代理和原命令继续，不猜公共stable，不宣称二进制已通过网络验证。'
@@ -1222,11 +1687,23 @@ jobs_flutter_route_prepare() {
             if [[ "$JFS_MODE" != "$mode" ]]; then
                 key="$(jfs_route_key)"; cache="$JFS_ROUTE_CACHE_DIR/$key.json"; JFS_ROUTE_SELECTED_CACHE="$cache"; JFS_ROUTE_FAILED_FILE="$JFS_ROUTE_CACHE_DIR/$key.failed"
             fi
+            if [[ "$mode" == git && "${JFS_FVM_MIRROR_ELIGIBLE:-0}" == 1 && "$JFS_REGION" == CN ]]; then
+                result=0
+                jfs_fvm_seed_verified_release "$sdk" "$version" "$JFS_SOURCE_URL" "$log_file" || result=$?
+                case "$result" in 0|129|130|131|137|143) return "$result" ;; esac
+                jfs_route_note "$log_file" '⚠ Git 镜像不可用或标签核验失败，改测原仓库。'
+            fi
             bases=("${JFS_BASES[@]}")
             JFS_ROUTE_ROTATION_ALLOWED=0
             (( ${#bases}*${#JFS_PROXY_MODES}>1 )) && JFS_ROUTE_ROTATION_ALLOWED=1
-            [[ -z "${JFS_TRUST_NOTE:-}" ]] || jfs_route_note "$log_file" "ℹ $JFS_TRUST_NOTE"
-            jfs_route_note "$log_file" "▶ SDK网络检测：${JFS_VERSION:-未解析} / Darwin $JFS_ARCH；Engine：${JFS_ENGINE:-不适用}；原始源：${JFS_SOURCE_URL:-${(j:, :)bases}}；每候选连接2秒/总计6秒，小样本≤256KiB。"
+            target_info="${JFS_VERSION:-未解析} / Darwin $JFS_ARCH；Engine：${JFS_ENGINE:-不适用}；原始源：${JFS_SOURCE_URL:-${(j:, :)bases}}"
+            if [[ "$previous_target" != "$target_info" ]]; then
+                [[ -z "${JFS_TRUST_NOTE:-}" ]] || jfs_route_note "$log_file" "ℹ $JFS_TRUST_NOTE"
+                limits="每候选连接2秒/总计6秒，小样本≤256KiB"
+                [[ "$JFS_MODE" != git ]] || limits="Git 引用查询限时6秒，超时后放宽至12秒"
+                jfs_route_note "$log_file" "▶ SDK网络检测：$target_info；$limits。"
+                previous_target="$target_info"
+            fi
             tasks=() ids=() candidate_bases=() candidate_modes=() candidate_proxies=(); id=0
             for base in "${bases[@]}"; do
                 for (( index=1; index<=${#JFS_PROXY_MODES}; index++ )); do
@@ -1234,20 +1711,27 @@ jobs_flutter_route_prepare() {
                     jfs_route_probe "$id" "$base" "$JFS_PROXY_MODES[index]" "$JFS_PROXY_URLS[index]" & tasks+=($!)
                 done
             done
-            for task in "${tasks[@]}"; do wait "$task" 2>/dev/null || true; done
-            best=""; best_speed=-1; best_ttfb=999
+            probe_codes=() timed_out=0 missing_ref=0 interrupted=0
+            for task in "${tasks[@]}"; do
+                result=0
+                wait "$task" 2>/dev/null || result=$?
+                case "$result" in 129|130|131|143) interrupted="$result" ;; esac
+                probe_codes+=("$result")
+            done
+            (( interrupted == 0 )) || return "$interrupted"
+            best=""; best_speed=-1; best_ttfb=999; best_priority=-1
             local reference_prefix="" sample_prefix=""
             for id in "${ids[@]}"; do
-                if [[ -s "$JFS_PROBE_DIR/probe.$id.valid" ]]; then
+                if [[ "$probe_codes[id]" == 0 && -s "$JFS_PROBE_DIR/probe.$id.valid" ]]; then
                     sample_prefix="$(/bin/dd if="$JFS_PROBE_DIR/probe.$id.body" bs=4096 count=1 2>/dev/null | /usr/bin/shasum -a 256 | /usr/bin/awk '{print $1}')"
                     if [[ -n "$reference_prefix" && "$sample_prefix" != "$reference_prefix" ]]; then
-                        jfs_route_note "$log_file" "⚠ 候选$id与同一目标的其它有效样本前缀/引用不一致，拒绝。"
+                        jfs_route_note "$log_file" "⚠ 候选${id}与同一目标的其它有效样本前缀/引用不一致，拒绝。"
                         continue
                     fi
                     reference_prefix="$sample_prefix"
                     local route_id="$(jfs_route_fingerprint "$candidate_bases[id]" "$candidate_modes[id]" "$candidate_proxies[id]")"
                     if (( JFS_ROUTE_ROTATION_ALLOWED )) && jfs_route_is_cooling "$route_id" "$now"; then
-                        jfs_route_note "$log_file" "➤ 候选$id小样本有效，但其真实获取刚失败，AUTO冷却60秒；优先尝试其它已验证路线。"
+                        jfs_route_note "$log_file" "➤ 候选${id}小样本有效，但其真实获取刚失败，AUTO冷却60秒；优先尝试其它已验证路线。"
                         continue
                     fi
                     IFS=$'\t' read -r speed ttfb bytes < "$JFS_PROBE_DIR/probe.$id.valid"
@@ -1257,20 +1741,45 @@ jobs_flutter_route_prepare() {
                     else
                         jfs_route_note "$log_file" "✓ 候选$id：${candidate_bases[id]:-$JFS_SOURCE_URL}；网络：${candidate_modes[id]} ${candidate_proxies[id]}；首字节=${ttfb}s；样本=${bytes}B；吞吐=${speed}B/s。"
                     fi
-                    if (( speed>best_speed || (speed==best_speed && ttfb<best_ttfb) )); then best="$id"; best_speed="$speed"; best_ttfb="$ttfb"; fi
+                    jfs_route_priority "$candidate_bases[id]" "$candidate_modes[id]" "$speed" "$ttfb"
+                    if (( JFS_PRIORITY > best_priority || (JFS_PRIORITY == best_priority &&
+                          (speed > best_speed || (speed == best_speed && ttfb < best_ttfb))) )); then
+                        best="$id" best_priority="$JFS_PRIORITY" best_speed="$speed" best_ttfb="$ttfb"
+                    fi
                 else
-                    jfs_route_note "$log_file" "⚠ 候选$id未通过真实响应/目标对象校验：${candidate_bases[id]:-$JFS_SOURCE_URL}；网络：${candidate_modes[id]} ${candidate_proxies[id]}。"
+                    result="${probe_codes[id]}"
+                    case "$JFS_MODE:$result" in
+                        git:124|*:28) reason="超时"; (( ++timed_out )) ;;
+                        git:2) reason="找不到目标引用"; (( ++missing_ref )) ;;
+                        git:128) reason="Git 连接或访问失败" ;;
+                        *:6) reason="域名解析失败" ;;
+                        *:7) reason="连接失败" ;;
+                        *) reason="响应或目标对象校验失败" ;;
+                    esac
+                    jfs_route_note "$log_file" "⚠ 第${attempt}轮候选${id}：${candidate_bases[id]:-$JFS_SOURCE_URL}；网络：${candidate_proxies[id]:-$candidate_modes[id]}；$reason（$result）。" detail
                 fi
             done
+            if (( missing_ref && missing_ref == ${#ids} )); then
+                jfs_route_note "$log_file" "✖ Git 仓库没有请求的引用：${JOBS_FLUTTER_ROUTE_GIT_REF:-$JFS_VERSION}。"
+                return 2
+            fi
+            failures="${#ids} 条路线均未通过"
+            if (( ${#ids} == 1 )) && [[ -n "$reason" ]]; then failures="$reason"; fi
+            if (( timed_out )); then
+                (( ${#ids} == 1 )) || failures+="，其中 ${timed_out} 条超时"
+                JFS_GIT_PROBE_TIMEOUT=12
+            fi
             if [[ -n "$best" ]]; then
                 jfs_route_data cache-write "$cache" "$key" "$now" "$candidate_bases[best]" "$candidate_modes[best]" "$candidate_proxies[best]" "$JFS_OBJECT" "$JFS_SHA" "$JFS_SIZE" "$JFS_MD5" "$JFS_VERSION" >/dev/null || return 1
                 data="$(jfs_route_data cache-read "$cache" "$key" "$now")" || return 1
-                jfs_route_note "$log_file" "➤ 选用候选$best：身份校验通过，实测指标最高；仅本轮SDK进程及子进程生效，退出后按原入口启动即撤回。"
+                selected_reason='实测指标最高'
+                (( ! best_priority )) || selected_reason='地区首选路线测速达标'
+                jfs_route_note "$log_file" "➤ 选用候选$best（${candidate_bases[best]:-$JFS_SOURCE_URL}，$candidate_modes[best]）：身份校验通过，$selected_reason；仅本轮SDK进程及子进程生效，退出后按原入口启动即撤回。"
                 jfs_route_apply_cache "$data"; return 0
             fi
         fi
         if [[ "${JOBS_FLUTTER_ROUTE_PREPARE_ONCE:-0}" == 1 ]]; then jfs_route_note "$log_file" "⚠ SDK网络不可达，本轮有界检测已结束；返回上层原有网络重试/双栈回退。"; return 75; fi
-        jfs_route_note "$log_file" "⚠ SDK网络第${attempt}轮没有可验证可用路线；${delay}秒后自动重新检测，Ctrl+C结束；尚未进入SDK/业务。"
+        jfs_route_note "$log_file" "⚠ SDK网络第${attempt}轮没有可验证可用路线（$failures），${delay}秒后重测，Ctrl+C 取消。"
         /bin/sleep "$delay" || return 130
         (( attempt++ )); (( delay>=30 )) || delay=$((delay*2)); (( delay<=30 )) || delay=30
     done
@@ -1299,9 +1808,10 @@ jobs_flutter_sdk_retry() {
     trap 'cancelled=143; [[ -z "$child" ]] || jfs_route_stop_tree "$child"' TERM
     trap 'cancelled=129; [[ -z "$child" ]] || jfs_route_stop_tree "$child"' HUP
     (
-        local attempt=1 delay=2 code=0 name="" offset=0 detail="" route_mode=""
+        local attempt=1 delay=2 code=0 name="" offset=0 detail="" route_mode="" JFS_REGION=unknown JFS_ARCHIVE_FLOOR=131072
+
         local -A original_values original_set
-        for name in FLUTTER_STORAGE_BASE_URL HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy NO_PROXY no_proxy; do original_set[$name]="${+parameters[$name]}"; original_values[$name]="${(P)name}"; done
+        for name in FLUTTER_STORAGE_BASE_URL HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy NO_PROXY no_proxy GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME; do original_set[$name]="${+parameters[$name]}"; original_values[$name]="${(P)name}"; done
         while true; do
             for name in ${(k)original_set}; do if [[ "$original_set[$name]" == 1 ]]; then export "$name=$original_values[$name]"; else unset "$name"; fi; done
             route_mode="${JOBS_FLUTTER_ROUTE_MODE:-dart}"
@@ -1310,7 +1820,19 @@ jobs_flutter_sdk_retry() {
                 jfs_route_note "$log_file" 'ℹ 旧FVM源码已落地，按其当前engine代表制品检测；后续Git仍保持原源，不把当前engine冒称新版本。'
             fi
             jobs_flutter_route_prepare "$sdk" "$version" "$log_file" "$route_mode" || exit $?
-            jfs_route_note "$log_file" "▶ $title；SDK获取第${attempt}次，失败自动重新测路并重试。"
+            # 只剩一条通路或已轮过可用来源时，允许低带宽持续推进。
+            if [[ "$route_mode" == archive ]] && (( ! JFS_ROUTE_ROTATION_ALLOWED || attempt > 2 )); then
+                JFS_ARCHIVE_FLOOR=1024
+            fi
+            if [[ "$route_mode" == git && "${JFS_FVM_MIRROR_ELIGIBLE:-0}" == 1 ]]; then
+                (( ${+GIT_HTTP_LOW_SPEED_LIMIT} )) || export GIT_HTTP_LOW_SPEED_LIMIT=$(( attempt <= 2 ? 131072 : 1024 ))
+                (( ${+GIT_HTTP_LOW_SPEED_TIME} )) || export GIT_HTTP_LOW_SPEED_TIME=20
+            fi
+            if [[ "$route_mode" == dart && "${JFS_WARM:-0}" == 1 && "${JFS_IDENTITY_UNRESOLVED:-0}" != 1 ]]; then
+                jfs_route_note "$log_file" "▶ $title；使用本地 SDK。"
+            else
+                jfs_route_note "$log_file" "▶ $title；SDK获取第${attempt}次。"
+            fi
             offset=0; [[ ! -f "$log_file" ]] || offset="$(/usr/bin/wc -c < "$log_file")"
             [[ "${JOBS_SDK_LOG_REPLACED:-0}" != 1 ]] || offset=0
             code=0
@@ -1321,12 +1843,15 @@ jobs_flutter_sdk_retry() {
             fi
             if [[ "${JOBS_FLUTTER_ROUTE_ONCE:-0}" == 1 ]]; then exit "$code"; fi
             detail=""; [[ ! -f "$log_file" ]] || detail="$(/usr/bin/tail -c +$((offset+1)) "$log_file" | /usr/bin/tail -c 65536)"
-            if (( code==0 )) && print -r -- "$detail" | /usr/bin/grep -Eqi 'Failed to download|Error downloading|Unable to download|Could not download|Download failed'; then code=1; fi
+            if (( code==0 )) && print -r -- "$detail" | /usr/bin/grep -Eqi 'Failed to download|Error downloading|Unable to download|Could not download|Download failed'; then
+                jfs_route_note "$log_file" '✖ SDK 命令返回（0），下载结果校验失败。' 0
+                code=1
+            fi
             (( code!=0 )) || exit 0
             case "$code" in 126|127|129|130|131|137|143) exit "$code" ;; esac
             if print -r -- "$detail" | /usr/bin/grep -Eqi 'Permission denied|Operation not permitted|No space left|Bad CPU type|No available formula|No formulae found|Failed to find package|unknown option|invalid argument|bad substitution|syntax error|read-only variable|Exec format error|license.*(not accepted|rejected)'; then exit "$code"; fi
             jobs_flutter_route_invalidate
-            jfs_route_note "$log_file" "⚠ SDK获取未完成（$code），已使本轮路线缓存失效；${delay}秒后重测并重试。"
+            jfs_route_note "$log_file" "⚠ SDK获取未完成（$code），已使本轮路线缓存失效；${delay}秒后重测并重试。" "$code"
             /bin/sleep "$delay" || exit 130
             (( attempt++ )); (( delay>=30 )) || delay=$((delay*2)); (( delay<=30 )) || delay=30
         done
@@ -1373,14 +1898,15 @@ jobs_flutter_fvm_runtime() {
 
 # 小型只读命令必须有界；仅过滤后的上下文字段通过stdout，不落完整环境JSON。
 jfs_fvm_timed() (
-    local child_pid='' started=$SECONDS result=0
+    local child_pid='' started=$SECONDS result=0 seconds=10
+    if [[ "$1" == --download ]]; then shift; seconds=0; fi
     trap '[[ -z "$child_pid" ]] || jfs_route_stop_tree "$child_pid"; exit 130' INT
     trap '[[ -z "$child_pid" ]] || jfs_route_stop_tree "$child_pid"; exit 143' TERM
     trap '[[ -z "$child_pid" ]] || jfs_route_stop_tree "$child_pid"; exit 129' HUP
     "$@" <&0 &
     child_pid=$!
     while /bin/kill -0 "$child_pid" 2>/dev/null; do
-        if (( SECONDS-started>=10 )); then
+        if (( seconds > 0 && SECONDS-started>=seconds )); then
             jfs_route_stop_tree "$child_pid"
             wait "$child_pid" 2>/dev/null
             return 124
@@ -1406,7 +1932,7 @@ jfs_fvm_context_fields() {
         end
         raise "missing fields" unless url.is_a?(String) && !url.empty? && cache.is_a?(String) && cache.start_with?("/")
         raise "unsafe fields" if [url,cache].any?{|s|s.match?(/[\x00-\x1f\x7f]/)}
-        STDOUT.write([url,cache].join("\t"))
+        STDOUT.write([url,cache,((c["config"]||{}).key?("flutterUrl") || ENV.key?("FVM_FLUTTER_URL")) ? "configured" : "default"].join("\t"))
       rescue StandardError
         exit 1
       end
@@ -1439,12 +1965,88 @@ jfs_fvm_legacy_fields() {
         end
         raise "unsafe fields" unless url.is_a?(String) && !url.empty? && cache.start_with?("/")
         raise "unsafe fields" if [url,cache].any?{|s|s.match?(/[\x00-\x1f\x7f]/)}
-        STDOUT.write([url,cache].join("\t"))
+        STDOUT.write([url,cache,(cfg.key?("flutterUrl") || ENV.key?("FVM_FLUTTER_URL")) ? "configured" : "default"].join("\t"))
       rescue StandardError
         exit 1
       end
     ' "$1"
 }
+# 只对固定公开镜像执行 Git。当前工程或用户的 credential、extraHeader、insteadOf 不随请求带出。
+jfs_fvm_public_git() (
+    local isolated_home="$1"
+    shift
+    cd -- "$isolated_home" || return 1
+    /usr/bin/env -u GIT_CONFIG -u GIT_CONFIG_PARAMETERS -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+        -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_ASKPASS -u SSH_ASKPASS \
+        -u GIT_SSL_NO_VERIFY -u GIT_SSL_CERT -u GIT_SSL_KEY -u GIT_TEMPLATE_DIR \
+        HOME="$isolated_home" XDG_CONFIG_HOME="$isolated_home" GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+        GIT_NO_REPLACE_OBJECTS=1 GIT_TERMINAL_PROMPT=0 /usr/bin/git -c init.templateDir= -c core.hooksPath=/dev/null \
+        -c credential.helper= -c http.extraHeader= -c http.followRedirects=false "$@"
+)
+
+# 地区优选或 GitHub 获取失败时，只给尚未安装的官方正式版补齐源码。
+# 先用官方发布记录核验 Git 对象，再将完整 checkout 原子移入 FVM 版本目录。
+jfs_fvm_seed_verified_release() (
+    [[ "${JFS_REGION:-unknown}" == CN ]] || return 1
+    local sdk="$1" version="$2" source_url="$3" log_file="$4" manifest="" proof="" release="" tag="" commit=""
+    local mirror='https://mirrors.tuna.tsinghua.edu.cn/git/flutter-sdk.git' stage="" checkout="" ref="" result=0 index=0 actual=""
+    [[ "${JFS_FVM_MIRROR_ELIGIBLE:-0}" == 1 && ( "$source_url" == https://github.com/flutter/flutter.git || "$source_url" == https://github.com/flutter/flutter ) ]] || return 1
+    [[ "$version" == stable || "$version" =~ '^v?[0-9]+\.[0-9]+\.[0-9]+$' ]] || return 1
+    [[ ! -e "$sdk" && ! -L "$sdk" ]] || return 1
+    # 用户已有 Git URL 重写时，继续由原 FVM 来源负责下载。
+    [[ "$(GIT_TERMINAL_PROMPT=0 /usr/bin/git ls-remote --get-url "$source_url" 2>/dev/null)" == "$source_url" ]] || return 1
+    local -a JFS_MANIFEST_URLS
+    jfs_route_manifest_urls
+    for manifest in "${JFS_MANIFEST_URLS[@]}"; do
+        if jfs_route_fetch_json "$manifest" "$JFS_PROBE_DIR/fvm-release.json"; then
+            release="$(jfs_route_data stable-git-release "$JFS_PROBE_DIR/fvm-release.json" "$version" 2>/dev/null)" && break
+            release=""
+        fi
+    done
+    [[ -n "$release" ]] || return 1
+    case "$manifest" in
+        https://storage.flutter-io.cn/*) proof='CFUG 镜像清单 + 清华 TUNA Git 标签核对' ;;
+        https://mirror.sjtu.edu.cn/*) proof='上海交大镜像清单 + 清华 TUNA Git 标签核对' ;;
+        *) proof='Google 官方发布清单 + 清华 TUNA Git 标签核对' ;;
+    esac
+    IFS=$'\t' read -r tag commit <<< "$release"
+    ref="refs/tags/$tag"
+    /bin/mkdir -p -- "${sdk:h}" || return 1
+    stage="$(/usr/bin/mktemp -d "${sdk:h}/.jobs-fvm-release.XXXXXX")" || return 1
+    trap '[[ -z "$stage" ]] || /bin/rm -rf -- "$stage"' EXIT
+    checkout="$stage/sdk"
+    jfs_fvm_public_git "$stage" init --quiet "$checkout" || return 1
+    for (( index=1; index<=${#JFS_PROXY_MODES}; index++ )); do
+        (
+            jfs_route_apply_proxy "$JFS_PROXY_MODES[index]" "$JFS_PROXY_URLS[index]"
+            jfs_fvm_timed jfs_fvm_public_git "$stage" ls-remote --exit-code "$mirror" "$ref" "$ref^{}" > "$stage/ref" 2> "$stage/error" || exit $?
+            # 附注标签以剥离后的提交为准，轻量标签直接比较 ref。
+            actual="$(/usr/bin/awk -v ref="$ref" '$2==ref {tag=$1} $2==ref "^{}" {peeled=$1} END {print peeled ? peeled : tag}' "$stage/ref")"
+            [[ "$actual" == "$commit" ]] || exit 1
+            jfs_route_note "$log_file" "➤ 已核验 Git 镜像，$proof：$tag 对应提交 $commit。清单：$manifest；正在取得该 tag。"
+            (( ${+GIT_HTTP_LOW_SPEED_LIMIT} )) || export GIT_HTTP_LOW_SPEED_LIMIT=$(( ${attempt:-1} <= 2 ? 131072 : 1024 ))
+            (( ${+GIT_HTTP_LOW_SPEED_TIME} )) || export GIT_HTTP_LOW_SPEED_TIME=20
+            jfs_fvm_timed --download jfs_fvm_public_git "$stage" -C "$checkout" fetch --depth=1 --no-tags --no-recurse-submodules "$mirror" "$ref:$ref"
+        )
+        result=$?
+        case "$result" in 0) break ;; 129|130|131|137|143) return "$result" ;; esac
+    done
+    (( index <= ${#JFS_PROXY_MODES} )) || return 1
+    actual="$(jfs_fvm_public_git "$stage" -C "$checkout" rev-parse "$ref^{commit}")" || return 1
+    [[ "$actual" == "$commit" ]] || { jfs_route_note "$log_file" '✖ 获取期间镜像标签已变化，未安装。'; return 1; }
+    jfs_fvm_public_git "$stage" -C "$checkout" remote add origin "$source_url" || return 1
+    if [[ "$version" == stable ]]; then
+        jfs_fvm_public_git "$stage" -C "$checkout" checkout --quiet -b stable "$commit" || return 1
+        jfs_fvm_public_git "$stage" -C "$checkout" config branch.stable.remote origin || return 1
+        jfs_fvm_public_git "$stage" -C "$checkout" config branch.stable.merge refs/heads/stable || return 1
+    else
+        jfs_fvm_public_git "$stage" -C "$checkout" checkout --quiet --detach "$commit" || return 1
+    fi
+    [[ -x "$checkout/bin/flutter" ]] || return 1
+    jfs_route_data publish-checkout "$checkout" "$sdk" >/dev/null || return 1
+    jfs_route_note "$log_file" "✓ 已校验并放入 FVM 版本目录：$sdk；新 checkout 保留官方 origin。"
+)
+
 # 把Git获取返回零但缺SDK入口的残缺安装继续留在获取阶段。
 jfs_fvm_install_once() {
     local log_file="$1" sdk="$2" fvm_bin="$3" version="$4" code=0
@@ -1458,8 +2060,20 @@ jfs_fvm_install_once() {
 jfs_fvm_combined_once() {
     local log_file="$1" sdk="$2" fvm_bin="$3" version="$4" url="$5" ref="$6" code=0
     shift 6
+    if [[ "${JFS_FVM_MIRROR_ELIGIBLE:-0}" == 1 && "${JFS_REGION:-}" == CN ]]; then
+        jfs_fvm_seed_verified_release "$sdk" "$version" "$url" "$log_file" || code=$?
+        case "$code" in
+            0) jfs_fvm_install_once "$log_file" "$sdk" "$fvm_bin" "$version" "$@"; return $? ;;
+            129|130|131|137|143) return "$code" ;;
+        esac
+        code=0
+    fi
     jfs_fvm_timed /usr/bin/env GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 "${JOBS_FLUTTER_ROUTE_GIT:-/usr/bin/git}" -c protocol.version=2 ls-remote --exit-code "$url" "$ref" >/dev/null 2>&1 || code=$?
-    (( code==0 )) || { jfs_route_note "$log_file" "⚠ FVM组合通道的原Git源未通过有界检查（$code）。"; return "$code"; }
+    case "$code" in 129|130|131|137|143) return "$code" ;; esac
+    if (( code != 0 )); then
+        jfs_route_note "$log_file" "⚠ FVM组合通道的原Git源未通过有界检查（$code）。" "$code"
+        return "$code"
+    fi
     jfs_fvm_install_once "$log_file" "$sdk" "$fvm_bin" "$version" "$@"
 }
 # 先读FVM生效上下文，优先分离Git和SDK自举；原生附加参数及用户fork保持。
@@ -1467,7 +2081,7 @@ jobs_flutter_fvm_install() {
     setopt LOCAL_OPTIONS
     unsetopt NOUNSET
     local title="$1" log_file="$2" fvm_bin="$3" version="$4" fields='' source_url='' versions='' sdk='' help_text='' code=0
-    local no_setup=0 setup_flag='' ref='' token=''
+    local no_setup=0 setup_flag='' ref='' token='' provenance='' JFS_FVM_MIRROR_ELIGIBLE=0
     local -a install_args=()
     shift 4
     [[ -n "$version" && "$version" != -* && "$version" != /* && "$version" != *$'\n'* && "$version" != *$'\r'* && "/$version/" != */../* && "/$version/" != */./* ]] || { jfs_route_note "$log_file" '✖ FVM版本为空或路径无效。'; return 2; }
@@ -1475,8 +2089,11 @@ jobs_flutter_fvm_install() {
     fields="$(jfs_fvm_timed jfs_fvm_context_fields "$fvm_bin" "$version")" || code=$?
     case "$code" in 129|130|137|143) return "$code" ;; esac
     if [[ -z "$fields" ]]; then fields="$(jfs_fvm_legacy_fields "$version")" || { jfs_route_note "$log_file" '✖ 无法可靠取得FVM源/缓存配置，保留原配置并停止。'; return 2; }; fi
-    IFS=$'\t' read -r source_url versions <<< "$fields"
+    IFS=$'\t' read -r source_url versions provenance <<< "$fields"
     sdk="${versions%/}/$version"
+    if [[ "$provenance" == default && ${+FVM_FLUTTER_URL} == 0 && ${+JOBS_FLUTTER_ROUTE_SOURCE_URL} == 0 && ${+FLUTTER_GIT_URL} == 0 &&
+          ${+FLUTTER_STORAGE_BASE_URL} == 0 && ${+JOBS_FLUTTER_ROUTE_CURL_CONFIG} == 0 &&
+          ! -e "$sdk" && ! -L "$sdk" ]]; then JFS_FVM_MIRROR_ELIGIBLE=1; fi
     # 已存在的fork缓存以其真实origin为准，不将自定义仓库改为官方。
     if [[ -d "$sdk/.git" || -f "$sdk/.git" ]]; then
         token="$(/usr/bin/env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_COMMON_DIR /usr/bin/git --no-optional-locks -c core.fsmonitor=false -C "$sdk" remote get-url origin 2>/dev/null)" && source_url="$token"
@@ -1527,7 +2144,7 @@ jfs_flutter_upgrade_once() {
     jfs_fvm_timed /usr/bin/env GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 \
         "${JOBS_FLUTTER_ROUTE_GIT:-/usr/bin/git}" -c protocol.version=2 \
         ls-remote --exit-code "$url" "$ref" >/dev/null 2>&1 || code=$?
-    (( code==0 )) || { jfs_route_note "$log_file" "⚠ SDK升级的原Git跟踪ref在同一网络环境中不可读（$code）；本轮未执行upgrade。"; return "$code"; }
+    (( code==0 )) || { jfs_route_note "$log_file" "⚠ SDK升级的原Git跟踪ref在同一网络环境中不可读（$code）；本轮未执行upgrade。" "$code"; return "$code"; }
     "$@" || return $?
     local engine_file="$sdk/bin/cache/engine.stamp"
     [[ -f "$engine_file" ]] || engine_file="$sdk/bin/internal/engine.version"
@@ -1586,6 +2203,7 @@ jfs_route_main() {
         --flutter-upgrade) shift; (( $#>=5 )) || return 2; jobs_flutter_upgrade "$@" ;;
         --fvm-runtime) shift; (( $#==3 )) || return 2; jobs_flutter_fvm_runtime "$@" ;;
         --fvm-install) shift; (( $#>=4 )) || return 2; jobs_flutter_fvm_install "$@" ;;
+        --releases) shift; (( $# >= 1 )) || return 2; jfs_route_releases "$@" ;;
         --cache-dir) jfs_route_cache_init || return $?; print -r -- "$JFS_ROUTE_CACHE_DIR" ;;
         --run) shift; (( $#>=5 )) || return 2; jobs_flutter_sdk_retry "$@" ;;
         --once) shift; (( $#>=5 )) || return 2; jobs_flutter_sdk_once "$@" ;;
@@ -1877,8 +2495,8 @@ activate_homebrew_shellenv() {
 # 执行已经拆分完成的独立业务步骤。
 run_brew_health_update() {
   info_echo "正在执行 Homebrew 健康更新..."
-  brew update  || { error_echo "brew update 失败"; return 1; }
-  brew upgrade || { error_echo "brew upgrade 失败"; return 1; }
+  jobs_brew_via_route brew update  || { error_echo "brew update 失败"; return 1; }
+  jobs_brew_via_route brew upgrade || { error_echo "brew upgrade 失败"; return 1; }
   brew cleanup || { error_echo "brew cleanup 失败"; return 1; }
   brew doctor  || warn_echo "brew doctor 有警告，请按输出处理"
   brew -v      || warn_echo "打印 brew 版本失败，可忽略"
@@ -1918,12 +2536,12 @@ brew_install_or_upgrade() {
   install_homebrew || return 1
   if ! brew list --formula "$formula" >/dev/null 2>&1 && ! command -v "$formula" >/dev/null 2>&1; then
     note_echo "未检测到 $formula，正在安装..."
-    brew install "$formula" || { error_echo "$formula 安装失败"; return 1; }
+    jobs_brew_via_route brew install "$formula" || { error_echo "$formula 安装失败"; return 1; }
     success_echo "$formula 安装完成"
   else
     info_echo "$formula 已安装。"
     if ask_run "是否升级 $formula？"; then
-      brew upgrade "$formula" || warn_echo "$formula 可能已是最新或升级失败，请检查输出"
+      jobs_brew_via_route brew upgrade "$formula" || warn_echo "$formula 可能已是最新或升级失败，请检查输出"
       brew cleanup || true
     else
       note_echo "已跳过 $formula 升级"
@@ -2279,7 +2897,7 @@ jobs_brew_download_file() {
         jobs_brew_note "下载${description}（第 $retry_round 轮，第 $attempt 次）：$download_url"
         download_result=0
         http_code="$(curl -q -fsSL --proto '=https' --proto-redir '=https' \
-          --connect-timeout 10 --max-time 30 "${request_headers[@]}" \
+          --connect-timeout 10 --max-time 30 --speed-time 8 --speed-limit 4096 "${request_headers[@]}" \
           --write-out '%{http_code}' "$download_url" -o "$destination" \
           2> >(tee -a "${LOG_FILE:-/dev/null}" >&2))" || download_result=$?
         if (( download_result == 0 )); then
@@ -2325,9 +2943,14 @@ jobs_brew_install_system() {
   local installer system_prefix="$(jobs_brew_system_prefix)" installer_result=0
   command -v curl >/dev/null 2>&1 || { jobs_brew_note "缺少 curl，无法获取官方安装器。"; return 1; }
   installer="$(mktemp "${TMPDIR:-/tmp}/jobs-homebrew-install.XXXXXX")" || return 1
-  if jobs_brew_download_file "$installer" 'Homebrew 官方安装器' \
+  if jobs_brew_installer > "$installer" || {
+    installer_result=$?
+    case "$installer_result" in 65|129|130|143) /bin/rm -f -- "$installer"; return "$installer_result" ;; esac
+    installer_result=0
+    jobs_brew_download_file "$installer" 'Homebrew 官方安装器' \
       https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh \
-      'https://api.github.com/repos/Homebrew/install/contents/install.sh?ref=HEAD'; then
+      'https://api.github.com/repos/Homebrew/install/contents/install.sh?ref=HEAD'
+  }; then
     if [[ ! -s "$installer" || "$(head -n 1 "$installer")" != '#!/bin/bash' ]] || ! /bin/bash -n "$installer"; then
       rm -f -- "$installer"
       jobs_brew_note '官方安装器响应为空或内容校验失败（可能是 HTML / JSON 错误页）；未执行安装。'
@@ -2374,13 +2997,15 @@ jobs_brew_fetch_release() {
   trap 'interrupted=143; [[ -z "$task_pid" ]] || jobs_brew_stop_acquisition_tree "$task_pid"' TERM
   trap 'interrupted=129; [[ -z "$task_pid" ]] || jobs_brew_stop_acquisition_tree "$task_pid"' HUP
   while true; do
-    jobs_brew_note "获取 Homebrew 官方版本 $release_tag（第 $attempt 次）：https://github.com/Homebrew/brew.git → $target；失败自动重试，Ctrl+C 取消。"
+    local release_remote=origin release_ref="refs/tags/$release_tag"
+    jobs_brew_release_route "$release_tag" "$attempt"
+    jobs_brew_note "获取 Homebrew 官方版本 $release_tag（第 $attempt 次）：$release_remote → $target；失败自动重试，Ctrl+C 取消。"
     : > "$attempt_log" || return 1
     print -r -- "━━ Homebrew $release_tag：第 $attempt 次 ━━" >> "$history" || return 1
     (
       local -a acquisition_statuses
       LC_ALL=C GIT_TERMINAL_PROMPT=0 "$git_bin" -C "$target" -c color.ui=false \
-        -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 fetch --progress --depth 1 origin "refs/tags/$release_tag" 2>&1 |
+        -c http.lowSpeedLimit=32768 -c http.lowSpeedTime=25 fetch --progress --depth 1 "$release_remote" "$release_ref" 2>&1 |
         jobs_prompt_tee "$history" | jobs_prompt_tee "${LOG_FILE:-/dev/null}" | jobs_prompt_tee "$attempt_log" >&2
       acquisition_statuses=("${pipestatus[@]}")
       (( acquisition_statuses[2] == 0 && acquisition_statuses[3] == 0 && acquisition_statuses[4] == 0 )) || exit 74
@@ -2401,6 +3026,11 @@ jobs_brew_fetch_release() {
       129|130|131|137|143|126|127) return "$result" ;;
     esac
     failure="$(/usr/bin/tail -c 65536 "$attempt_log")" || return 1
+    if [[ "$release_remote" != origin ]] && print -r -- "$failure" | /usr/bin/grep -Eqi "not our ref|couldn.t find remote ref|repository .* not found|returned error: (403|404)"; then
+      jobs_brew_note '镜像未同步该版本，改用下一条来源。'
+      (( attempt += 1 ))
+      continue
+    fi
     if print -r -- "$failure" | /usr/bin/grep -Eqi \
       'Permission denied|Operation not permitted|No space left on device|Read-only file system|File exists|already exists and is not an empty directory|Bad CPU type|Exec format error|unknown option|unrecognized option|invalid argument|couldn.t find remote ref|Remote branch .* not found|repository .* not found|Authentication failed|could not read Username|terminal prompts disabled|HTTP[^[:cntrl:]]*(401|403|404)|returned error: (401|403|404)|SSL certificate problem|certificate verify failed|unable to get local issuer certificate'; then
       jobs_brew_note "Homebrew 官方版本获取遇到本地、认证、证书或版本确定错误（$result），已停止；请核对日志：${LOG_FILE:-$history}。"
@@ -2659,7 +3289,7 @@ jobs_required_brew_package() {
   case "$list_result" in 129|130|131|137|143) return "$list_result" ;; esac
   (( list_result != 0 )) || action=reinstall
   jobs_fzf_note "来源：Homebrew 官方目录｜包：$package｜目标：$prefix；仅本次进程刷新 PATH，不执行全局升级。" || return $?
-  jobs_required_acquire "必需工具 $package" /usr/bin/env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 "$brew" "$action" "--$kind" "$package"
+  jobs_required_acquire "必需工具 $package" jobs_brew_retry_route /usr/bin/env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 "$brew" "$action" "--$kind" "$package"
 }
 # 发现并验证工具，缺失时修复本层并刷新当前进程。
 jobs_required_command() {

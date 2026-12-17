@@ -34,3 +34,7 @@
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、依赖、日志和结果</span><!-- jobs-toc:heading-end -->
 
 终端需要已可用的 CocoaPods。脚本确认后在 UTF-8 环境中检查 `pod --version`，随后执行 `pod update`。CocoaPods 的输出同步写入系统临时目录下每次执行独有的 `jobs-pod-update.log.*`。实际更新结果和退出码在执行终端中显示。
+
+交互终端中，绿色加粗的 `[OK]` 表示完成，黄色 `[SKIP]` 表示取消或部分跳过，红色 `[ERROR]` 表示失败。输入提示用红色显示。磁盘日志只保留纯文本。
+
+如果项目在 `Podfile` 同级提供 `Scripts/ScriptsByPods/jobs_pod_output.rb/jobs_pod_output.rb`，终端也会标出子任务的成功、跳过与失败。下载时在同一行显示计时和旋转指示符，克隆进度从 `.` 到 `...` 循环。缺少该模块时沿用原始文本输出，保留本入口的结果标识。

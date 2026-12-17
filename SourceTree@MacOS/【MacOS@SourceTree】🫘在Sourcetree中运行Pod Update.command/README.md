@@ -32,6 +32,6 @@
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、依赖与日志 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-两个入口共用 [Pod Update 执行脚本](<../【MacOS%40SourceTree】🫘打开终端运行Pod Update.command/README.md>)。CocoaPods 子进程使用 UTF-8 环境完成版本检查和更新。每次执行的输出写入系统临时目录中独立的 `jobs-pod-update.log.*`，失败时返回 CocoaPods 的退出码。
+两个入口共用 [Pod Update 执行脚本](<../【MacOS%40SourceTree】🫘打开终端运行Pod Update.command/README.md>)。CocoaPods 子进程使用 UTF-8 环境完成版本检查和更新。每次执行的输出写入系统临时目录中独立的 `jobs-pod-update.log.*`，失败时返回 CocoaPods 的退出码。动作窗口和磁盘日志使用纯文本，完成显示 `[OK]`，有步骤跳过时显示 `[SKIP]`，失败显示 `[ERROR]`。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

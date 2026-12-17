@@ -320,6 +320,13 @@ function Format-JobsUrlText {
     }
     [void]$visible.Append($value.Substring($offset))
     $plain = $visible.ToString(); $starts = @{}; $ends = @{}
+    # 仅在显示层为退出码数字着色，保留原样式和纯文本日志。
+    $exitStarts = @{}; $exitEnds = @{}
+    foreach ($match in [regex]::Matches($plain, '(?i)(?:退出[码碼]|exit[ -]?code)[ \t]*(?:[：:=为][ \t]*)?([+-]?[0-9]+)(?![0-9]|\.[0-9]|[a-z_])')) {
+        $number = $match.Groups[1]
+        $exitStarts[$number.Index] = if ($number.Value -match '^[+-]?0+$') { '[1;32m' } else { '[1;31m' }
+        $exitEnds[$number.Index + $number.Length - 1] = $true
+    }
     foreach ($range in @(Get-JobsUrlRanges $plain)) { $starts[$range.Start] = $true; $ends[$range.End - 1] = $true }
     $escape = [string][char]27; $active = ''; $inUrl = $false; $output = New-Object Text.StringBuilder
     for ($index = 0; $index -le $plain.Length; $index++) {
@@ -342,7 +349,9 @@ function Format-JobsUrlText {
         }
         if ($index -eq $plain.Length) { break }
         if ($starts.ContainsKey($index)) { [void]$output.Append($escape + '[32;4m'); $inUrl = $true }
+        if (!$inUrl -and $exitStarts.ContainsKey($index)) { [void]$output.Append($escape + $exitStarts[$index]) }
         [void]$output.Append($plain[$index])
+        if (!$inUrl -and $exitEnds.ContainsKey($index)) { [void]$output.Append($escape + '[0m' + $active) }
         if ($ends.ContainsKey($index)) { [void]$output.Append($escape + '[0m' + $active); $inUrl = $false }
     }
     return $output.ToString()
@@ -447,7 +456,7 @@ function Install-JobsAndroidJava {
         $metadata = Join-Path $stage 'temurin.json'
         $metadataUrl = 'https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse'
         Write-JobsUrlText ('自动补齐 Java 21；元数据来源：' + $metadataUrl + [Environment]::NewLine + '安装目标：' + $parent)
-        Invoke-WebRequest -UseBasicParsing -Uri $metadataUrl -OutFile $metadata -TimeoutSec 60
+        Receive-JobsSdkWebFile -Uri $metadataUrl -Destination $metadata -TimeoutSeconds 60
         $parsed = Get-Content -LiteralPath $metadata -Raw -Encoding UTF8 | ConvertFrom-Json
         $assets = @($parsed)
         $asset = @($assets | Where-Object { $_.version.major -eq 21 -and $_.binary.os -ceq 'windows' -and $_.binary.architecture -ceq 'x64' -and $_.binary.image_type -ceq 'jdk' -and $_.vendor -ceq 'eclipse' })
@@ -458,7 +467,7 @@ function Install-JobsAndroidJava {
             [string]$package.checksum -cnotmatch '^[a-fA-F0-9]{64}$') { throw 'Java 官方下载地址或 SHA-256 不符合预期，停止。' }
         $zip = Join-Path $stage 'temurin.zip'
         Write-JobsUrlText ('Java 归档来源：' + $link)
-        Invoke-WebRequest -UseBasicParsing -Uri $link -OutFile $zip -TimeoutSec 600
+        Receive-JobsSdkWebFile -Uri $link -Destination $zip -TimeoutSeconds 600 -ExpectedSha256 ([string]$package.checksum)
         if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine [string]$package.checksum) { throw 'Java 归档 SHA-256 校验失败，未安装。' }
         $expanded = Join-Path $stage 'expanded'
         Expand-JobsAndroidArchive -Archive $zip -Destination $expanded
@@ -555,7 +564,7 @@ function Install-JobsAndroidCommandTools {
         [Net.ServicePointManager]::SecurityProtocol = $previousProtocol -bor [Net.SecurityProtocolType]::Tls12
         [void][IO.Directory]::CreateDirectory($temporary)
         $xmlPath = Join-Path $temporary 'repository.xml'
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://dl.google.com/android/repository/repository2-3.xml' -OutFile $xmlPath -TimeoutSec 60
+        Receive-JobsSdkWebFile -Uri 'https://dl.google.com/android/repository/repository2-3.xml' -Destination $xmlPath -TimeoutSeconds 60
         $settings = New-Object Xml.XmlReaderSettings
         $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
         $reader = [Xml.XmlReader]::Create($xmlPath, $settings)
@@ -570,7 +579,8 @@ function Install-JobsAndroidCommandTools {
         if ($algorithm -notin @('SHA1', 'SHA256')) { throw '无法识别官方归档校验算法。' }
         $zip = Join-Path $temporary 'tools.zip'
         Write-JobsUrlText ('下载来源：https://dl.google.com/android/repository/' + $relative)
-        Invoke-WebRequest -UseBasicParsing -Uri ('https://dl.google.com/android/repository/' + $relative) -OutFile $zip -TimeoutSec 600
+        $sha256 = if ($algorithm -ceq 'SHA256') { $checksum.InnerText.Trim() } else { '' }
+        Receive-JobsSdkWebFile -Uri ('https://dl.google.com/android/repository/' + $relative) -Destination $zip -TimeoutSeconds 600 -ExpectedSha256 $sha256
         if ((Get-FileHash -LiteralPath $zip -Algorithm $algorithm).Hash -ine $checksum.InnerText.Trim()) { throw '官方归档校验失败，未安装。' }
         $expanded = Join-Path $temporary 'expanded'
         Expand-JobsAndroidArchive -Archive $zip -Destination $expanded

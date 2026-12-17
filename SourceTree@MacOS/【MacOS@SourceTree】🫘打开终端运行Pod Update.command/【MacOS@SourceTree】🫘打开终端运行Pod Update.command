@@ -619,6 +619,16 @@ jobs_url_format() {
         urlStarts[offset + at] = 1; urlEnds[offset + at + length(url) - 1] = 1
         offset += at + length(url) - 1; rest = substr(visible, offset + 1)
       }
+      for (key in exitStarts) delete exitStarts[key]
+      for (key in exitEnds) delete exitEnds[key]
+      rest = visible; offset = 0
+      while (match(rest, /(退出码|退出状态码|[Ee]xit [Cc]ode|命令返回)[[:space:]:=：为]*-?[0-9]+/)) {
+        at = RSTART; size = RLENGTH; token = substr(rest, at, size)
+        match(token, /-?[0-9]+$/); token = substr(token, RSTART)
+        offset += at + size - 1
+        exitStarts[offset - length(token) + 1] = (token + 0 == 0 ? "[1;32m" : "[1;31m")
+        exitEnds[offset] = 1; rest = substr(visible, offset + 1)
+      }
       output = ""; inURL = 0
       for (idx = 1; idx <= length(visible) + 1; idx++) {
         if (idx in urlStyles) {
@@ -627,7 +637,9 @@ jobs_url_format() {
         }
         if (idx > length(visible)) break
         if (idx in urlStarts) { output = output esc "[32;4m"; inURL = 1 }
+        if (!inURL && idx in exitStarts) output = output esc exitStarts[idx]
         output = output substr(visible, idx, 1)
+        if (!inURL && idx in exitEnds) output = output esc "[0m" urlActive
         if (idx in urlEnds) { output = output esc "[0m" urlActive; inURL = 0 }
       }
       return output
@@ -711,9 +723,21 @@ is_sourcetree_runtime() {
   done
   return 1
 }
+# 只在终端着色，动作窗口和落盘日志保持纯文本。
+pod_result() {
+  local color="$2" message="[$1] $3"
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
+    printf '\033[1;%sm%s\033[0m\n' "$color" "$message"
+  else
+    print -r -- "$message"
+  fi
+  if [[ -n "$LOG_FILE" ]]; then
+    print -r -- "$message" >> "$LOG_FILE" || return 1
+  fi
+}
 # 报告失败并保留调用方传入的退出码。
 die() {
-  print -u2 -r -- "[ERROR] $1"
+  pod_result ERROR 31 "$1" >&2
   exit "${2:-1}"
 }
 # 定位入口，并在第一屏输出前初始化 Sourcetree 纯文本策略。
@@ -721,7 +745,7 @@ prepare_display_context() {
   if [[ "${1:-}" != --terminal ]] && is_sourcetree_runtime; then
     IS_SOURCETREE_RUNTIME=1
   fi
-  if [[ "$IS_SOURCETREE_RUNTIME" == 1 ]]; then
+  if [[ "$IS_SOURCETREE_RUNTIME" == 1 || "${JOBS_PLAIN_OUTPUT:-0}" == 1 ]]; then
     export PLAIN_OUTPUT=1 NO_COLOR=1 FORCE_COLOR=0 CLICOLOR=0 ANSI_COLORS_DISABLED=1 npm_config_color=false
   fi
   local candidate="" script_name="${SCRIPT_SOURCE:t}"
@@ -773,7 +797,7 @@ dispatch_to_terminal() {
 on run argv
   set runnerPath to item 1 of argv
   set targetPath to item 2 of argv
-  set shellCommand to "/bin/zsh " & quoted form of runnerPath & " --terminal " & quoted form of targetPath & "; jobsPodCode=$?; printf '\\nPod Update 退出码：%s\\n' \"$jobsPodCode\"; (exit \"$jobsPodCode\")"
+  set shellCommand to "/bin/zsh " & quoted form of runnerPath & " --terminal " & quoted form of targetPath
   tell application "Terminal"
     do script shellCommand
     activate
@@ -797,7 +821,7 @@ confirm_pod_update() {
     printf '%s' "$prompt" >&2
   fi
   if ! IFS= read -r answer || [[ -n "$answer" ]]; then
-    print -r -- "已取消，本次未运行 pod update。"
+    pod_result SKIP 33 "已取消，本次未运行 pod update。"
     exit 0
   fi
 }
@@ -809,7 +833,7 @@ initialize_runtime() {
   print -r -- "日志：$LOG_FILE"
 }
 # 显示外部命令输出并落盘，优先返回原命令的失败码。
-run_logged() {
+run_cmd() {
   "$@" 2>&1 | /usr/bin/perl -pe 'BEGIN { $| = 1 } s/\e\[[0-9;?]*[ -\/]*[@-~]//g; s/\e\][^\a]*(?:\a|\e\\)//g' | /usr/bin/tee -a "$LOG_FILE" | jobs_url_stream
   local -a command_codes=("${pipestatus[@]}")
   local command_code=0
@@ -818,9 +842,40 @@ run_logged() {
   done
   return 0
 }
+# 工程提供统一显示模块时，由它转发实时输出并单独追加纯文本日志。
+run_pod_logged() {
+  local renderer="$PWD/Scripts/ScriptsByPods/jobs_pod_output.rb/jobs_pod_output.rb"
+  local report="" code=0
+  local -a codes
+  # CocoaPods 默认会缓存写入管道的输出，提示与进度需要及时送达。
+  local -x CP_STDOUT_SYNC=TRUE JOBS_XCODE_POD_PROMPT_TTY=0
+  if [[ -t 0 && -t 1 ]] && jobs_prompt_color_ready; then
+    JOBS_XCODE_POD_PROMPT_TTY=1
+  fi
+  if [[ ! -f "$renderer" || ! -r "$renderer" || -L "$renderer" || ! -x /usr/bin/ruby ]]; then
+    run_cmd "$@"
+    return $?
+  fi
+
+  # 每个目录独立回报本次跳过状态，不扫描可能含有历史结果的日志。
+  report="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/jobs-pod-result.XXXXXXXX")" || return 1
+  {
+    "$@" 2>&1 | /usr/bin/ruby "$renderer" --log "$LOG_FILE" --result "$report"
+    codes=("${pipestatus[@]}")
+    if [[ -f "$report" && "$(<"$report")" == skip ]]; then
+      POD_STEPS_SKIPPED=1
+    fi
+  } always {
+    /bin/rm -f -- "$report"
+  }
+  for code in "${codes[@]}"; do
+    (( code == 0 )) || return "$code"
+  done
+  return 0
+}
 # 在已确认的项目目录执行一次 CocoaPods 更新并报告结果。
 run_pod_update() {
-  local pod_bin="" update_code=0
+  local pod_bin="" update_code=0 POD_STEPS_SKIPPED=0
   # Sourcetree 可能缺少 UTF-8 环境，LC_ALL 覆盖继承的 C locale。
   local -x LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8
   cd -- "$TARGET_DIRECTORY" || die "无法进入项目目录：$TARGET_DIRECTORY"
@@ -829,10 +884,14 @@ run_pod_update() {
   print -r -- "目标：$TARGET_DIRECTORY
 工具：$pod_bin
 依赖来源：当前项目 Podfile 的声明与 CocoaPods 解析结果。" | /usr/bin/tee -a "$LOG_FILE" || die "无法写入日志：$LOG_FILE"
-  run_logged "$pod_bin" --version || die "CocoaPods 无法运行，详见日志：$LOG_FILE" "$?"
-  run_logged "$pod_bin" update || update_code=$?
-  (( update_code == 0 )) || die "pod update 失败（退出码 $update_code）。日志：$LOG_FILE" "$update_code"
-  print -r -- "[OK] pod update 完成。日志：$LOG_FILE" | /usr/bin/tee -a "$LOG_FILE"
+  run_cmd "$pod_bin" --version || die "CocoaPods 无法运行，详见日志：$LOG_FILE" "$?"
+  run_pod_logged "$pod_bin" update || update_code=$?
+  (( update_code == 0 )) || die "pod update 失败，退出码：$update_code。" "$update_code"
+  if (( POD_STEPS_SKIPPED )); then
+    pod_result SKIP 33 "pod update 已完成，部分步骤已跳过，退出码：0。"
+  else
+    pod_result OK 32 "pod update 已完成，退出码：0。"
+  fi
 }
 # 区分 Sourcetree 内运行、菜单转交和独立终端确认。
 main() {

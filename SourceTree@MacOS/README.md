@@ -384,7 +384,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 
 - 解析目标目录并验证 Ruby / pod 实际可用。
 - 检查参数、单目录边界与 Podfile。
-- 默认执行纯净模式 pod install --no-repo-update，输出实时日志，不升级全局工具链。
+- 默认执行纯净模式 `pod install --no-repo-update`，动作窗口和日志使用纯文本，保留完成、跳过、失败标识与退出码。
 
 ### <span id="jobs-toc-heading-39" data-jobs-toc="v2">[【MacOS@SourceTree】🫘打开终端运行Pod Install.command](<./【MacOS@SourceTree】🫘打开终端运行Pod Install.command/【MacOS@SourceTree】🫘打开终端运行Pod Install.command>)</span><!-- jobs-toc:heading-end -->
 
@@ -392,7 +392,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 
 - 解析目标目录并检查 Podfile 与同库 Pod 安装入口。
 - 通过 AppleScript 打开终端并传入明确目录。
-- 子入口展示自述、确认后安装；启动器成功仅代表已转交。
+- 在新终端按回车确认安装，完成、跳过和失败分别用绿、黄、红显示。启动器成功仅代表已转交。
 
 ### <span id="jobs-toc-heading-40" data-jobs-toc="v2">[【MacOS@SourceTree】🫘打开终端运行Pod Update.command](<./【MacOS@SourceTree】🫘打开终端运行Pod Update.command/【MacOS@SourceTree】🫘打开终端运行Pod Update.command>)</span><!-- jobs-toc:heading-end -->
 
@@ -400,7 +400,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 
 - Sourcetree 往独立终端转交 `$REPO`。直接在终端运行时，可以传入项目目录。
 - 检查目标目录中的 `Podfile` 并显示影响范围，按回车开始更新。
-- 运行 `pod update` 更新该 `Podfile` 的全部依赖，可能改动 `Podfile.lock`、`Pods/` 和 Xcode 工作区。终端显示结果和退出码。
+- 运行 `pod update` 更新该 `Podfile` 的全部依赖，可能改动 `Podfile.lock`、`Pods/` 和 Xcode 工作区。终端用绿、黄、红分别标出完成、跳过和失败，并显示退出码。
 - [运行命令与日志说明](<./【MacOS@SourceTree】🫘打开终端运行Pod Update.command/README.md>)。
 
 ### <span id="jobs-toc-heading-41" data-jobs-toc="v2">[【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command](<./【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command/【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command>)</span><!-- jobs-toc:heading-end -->
@@ -408,7 +408,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 > **目的**　在 Sourcetree 中直接更新当前仓库目录的 CocoaPods 依赖。
 
 - 以明确传入的 `$REPO` 为目标，只检查该目录中的 `Podfile`。
-- 在 Sourcetree 内无交互运行 `pod update`，动作窗口显示输出、结果和日志位置。更新可能改动 `Podfile.lock`、`Pods/` 和 Xcode 工作区。
+- 在 Sourcetree 内无交互运行 `pod update`，动作窗口以纯文本显示进度、结果和日志位置。更新可能改动 `Podfile.lock`、`Pods/` 和 Xcode 工作区。
 - 独立调用本脚本时，在终端按回车开始更新。
 - [运行命令与日志说明](<./【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command/README.md>)。
 

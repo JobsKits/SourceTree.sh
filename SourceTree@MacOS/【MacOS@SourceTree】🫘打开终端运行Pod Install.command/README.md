@@ -44,6 +44,10 @@ Sourcetree 仓库动作参数为 `$REPO`。终端独立调用先显示自述并�
 
 启动器成功只表示已向 Terminal 提交命令，不能代表依赖安装成功。实际安装结果、退出码及失败原因在新终端与子入口日志中；安装会影响依赖、锁文件和 workspace。系统拒绝自动化权限时启动器返回失败。
 
+交互终端中，绿色加粗的 `[OK]` 表示完成，黄色 `[SKIP]` 表示取消或部分跳过，红色 `[ERROR]` 表示失败。输入提示用红色显示。磁盘日志只保留纯文本。
+
+如果项目在 `Podfile` 同级提供 `Scripts/ScriptsByPods/jobs_pod_output.rb/jobs_pod_output.rb`，终端也会标出子任务的成功、跳过与失败。下载时在同一行显示计时和旋转指示符，克隆进度从 `.` 到 `...` 循环。缺少该模块时沿用原始文本输出，保留本入口的结果标识。
+
 ## <span id="jobs-toc-heading-6" data-jobs-toc="v2">五、日志和常见问题 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 启动日志位于系统临时目录，文件名 `【MacOS@SourceTree】🫘打开终端运行Pod Install.log`；实际安装日志使用子入口文件名。找不到子入口时保留完整脚本库目录；缺少 Podfile 时传正确项目根目录；Terminal 拒绝启动时检查系统自动化授权。

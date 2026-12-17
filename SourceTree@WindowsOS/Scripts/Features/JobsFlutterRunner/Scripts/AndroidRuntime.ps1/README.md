@@ -18,7 +18,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-Android 运行环境函数模块，供同包 Action.psm1 调度；保留设备、版本、SDK和项目边界。
+Android 运行环境函数模块，供同包 Action.psm1 调度；保留设备、版本、SDK和项目边界。Java 与 Android 命令行工具的清单和归档通过随包 SDK 下载模块获取。保留官方地址和完整摘要校验，低速后可切换 HTTP/1.1。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、调用与依赖 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

@@ -54,7 +54,9 @@
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、范围和结果 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-递归跳过 `.git`、`node_modules`、`Pods`、`.dart_tool`、`build`、`DerivedData`。递归会先保存 NUL 分隔列表并检查 `find` 的退出状态，全部枚举成功后才安装；枚举失败不处理已输出的部分目录，临时列表在该安装流程结束时清理。每个目录独立记录命令结果；任意失败最终返回非零，递归未找到 Podfile 也报错。外部 ANSI 码过滤后同步屏幕与日志，管道不会吞掉 pod 退出码。
+递归跳过 `.git`、`node_modules`、`Pods`、`.dart_tool`、`build`、`DerivedData`。递归会先保存 NUL 分隔列表并检查 `find` 的退出状态，全部枚举成功后才安装；枚举失败不处理已输出的部分目录，临时列表在该安装流程结束时清理。每个目录独立记录命令结果；任意失败最终返回非零，递归未找到 Podfile 也报错。单目录安装失败时返回 pod 的原始退出码。
+
+Sourcetree 动作窗口和磁盘日志使用纯文本。每个目录的 `[OK]` 表示完成，`[SKIP]` 表示全部或部分跳过，`[ERROR]` 表示失败。终端版的配色与进度见 [Pod Install 终端说明](<../【MacOS@SourceTree】🫘打开终端运行Pod Install.command/README.md>)。
 
 ## <span id="jobs-toc-heading-6" data-jobs-toc="v2">五、风险和日志 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
@@ -67,5 +69,7 @@
 健康探针的子进程取消码 129／130／143 已单独验证：立即原码返回，不降级为缺工具，不获取依赖、不选择其它版本、不交接或打开原生界面。三入口共 18 个实际私有子命令取消／健康复用场景通过。
 
 **终端配色保护：** 独立运行时，在支持完整保存与恢复配色的交互终端中临时使用黑底白字及统一强调色；正常结束、失败或可捕获中断后恢复进入前的配色，不修改终端全局偏好或 Shell 启动配置。不支持完整保护、无交互终端、`NO_COLOR`、既有纯文本模式和 Sourcetree 场景不切换配色，并沿用纯文本输出约定。强制终止（如 `kill -9`）无法由脚本自身保证恢复，请使用运行时显示的独立恢复入口。
+
+Homebrew 下载按当前公网出口选源。仅中国大陆出口优先测试清华和中科大镜像。境外和地区未知时只测官方线路，低速或失败重试也不访问大陆镜像。跳过更新且无需下载时不探测。保留用户显式源，不改全局配置。 RubyGems 只为本次命令选择公共源，不改用户源列表。 交互终端的退出码零绿、非零红，日志为纯文本。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

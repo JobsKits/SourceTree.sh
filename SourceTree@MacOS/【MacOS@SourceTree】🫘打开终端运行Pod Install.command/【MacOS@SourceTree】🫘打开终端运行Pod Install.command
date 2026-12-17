@@ -886,7 +886,7 @@ SCRIPT_BASENAME=""
 LOG_FILE=""
 LOG_READY=0
 IS_SOURCETREE_RUNTIME=0
-PLAIN_OUTPUT=0
+PLAIN_OUTPUT="${PLAIN_OUTPUT:-0}"
 # 仅根据显式环境或父进程链识别 Sourcetree，普通相对路径调用仍需确认。
 is_sourcetree_runtime() {
   env | grep -Eqi '^(SOURCETREE|SOURCE_TREE)[^=]*=' && return 0
@@ -912,9 +912,9 @@ prepare_display_context() {
   SCRIPT_BASENAME="${SCRIPT_PATH:t:r}"
   LOG_FILE="${TMPDIR:-/tmp}/${SCRIPT_BASENAME}.log"
   is_sourcetree_runtime && IS_SOURCETREE_RUNTIME=1
-  if [[ "$IS_SOURCETREE_RUNTIME" == 1 || ! -t 1 || -z "${TERM:-}" || "${TERM:-}" == dumb || -n "${NO_COLOR+x}" || "${JOBS_PLAIN_OUTPUT:-0}" == 1 ]]; then
+  if [[ "$IS_SOURCETREE_RUNTIME" == 1 || ! -t 1 || -z "${TERM:-}" || "${TERM:-}" == dumb || -n "${NO_COLOR+x}" || "$PLAIN_OUTPUT" == 1 || "${JOBS_PLAIN_OUTPUT:-0}" == 1 ]]; then
     PLAIN_OUTPUT=1
-    export NO_COLOR=1 FORCE_COLOR=0 CLICOLOR=0 ANSI_COLORS_DISABLED=1 npm_config_color=false
+    export PLAIN_OUTPUT NO_COLOR=1 FORCE_COLOR=0 CLICOLOR=0 ANSI_COLORS_DISABLED=1 npm_config_color=false
   fi
 }
 # 移除外部命令的颜色转义码，保证 Sourcetree 日志可读。
@@ -1009,7 +1009,7 @@ open_terminal_and_run_pod_install() {
 on run argv
   set runnerPath to item 1 of argv
   set targetPath to item 2 of argv
-  set shellCommand to "cd " & quoted form of targetPath & " && /bin/zsh " & quoted form of runnerPath & " " & quoted form of targetPath & "; jobsPodCode=$?; printf '\\nPod Install 退出码：%s\\n' \"$jobsPodCode\""
+  set shellCommand to "cd " & quoted form of targetPath & " && /bin/zsh " & quoted form of runnerPath & " " & quoted form of targetPath
   tell application "Terminal"
     activate
     do script shellCommand
