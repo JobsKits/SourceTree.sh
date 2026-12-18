@@ -536,14 +536,26 @@ PASSED=0
 FAILED=0
 
 # 先说明隔离范围，自动回归必须显式传入 --run。
+jobs_intro_text() {
+  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" && "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
+    printf '\033[0;32m%s\033[0m\n' "$1"
+  else
+    print -r -- "$1"
+  fi
+}
+
 show_script_intro_and_wait() {
-  print -r -- 'CommitPathRepair.Tests.zsh：仅在临时 Git 仓库验证旧路径修复。'
-  print -r -- '不会连接远端；夹具、生产入口输出与失败证据保留在临时测试目录。'
+  jobs_intro_text 'CommitPathRepair.Tests.zsh：仅在临时 Git 仓库验证旧路径修复。'
+  jobs_intro_text '不会连接远端；夹具、生产入口输出与失败证据保留在临时测试目录。'
   if [[ "${1:-}" == --run ]]; then
     return 0
   fi
   [[ -t 0 ]] || { print -u2 -r -- '非交互回归请显式传入 --run。'; exit 1; }
-  read -r '?按回车开始；Ctrl+C 取消：' _ || exit 130
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r 'jobs_intro_reply?直接按回车继续，Ctrl+C 取消：' || exit 130
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 准备无用户配置、无网络及独立日志目录的测试环境。
 prepare_environment() {

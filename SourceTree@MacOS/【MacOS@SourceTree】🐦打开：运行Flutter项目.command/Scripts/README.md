@@ -33,7 +33,7 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、操作与边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-先展示内置自述，回车继续，非空或 `Ctrl+C` 取消。设备选择、已有模拟器启动及缺失时的型号 / 系统镜像初始化均在独立终端中处理；下载和创建前确认，取消不继续业务。项目 SDK 缺失时沿原 FVM 流程确认，不静默切换全局 SDK。
+先展示绿色自述，直接回车继续，非空输入会重新提示，`Ctrl+C` 取消。设备选择、已有模拟器启动及缺失时的型号 / 系统镜像初始化均在独立终端中处理；下载和创建前确认，取消不继续业务。项目 SDK 缺失时沿原 FVM 流程确认，不静默切换全局 SDK。
 
 设备枚举前先检查所选 SDK 的公共缓存；完整本地 stamp、组件目录及工具依赖均就绪时直接复用，不新增联网前提。否则先执行 `flutter precache --universal`，沿用本次网络选路、真实进度和持续重试，单次窗口为 1800 秒，直到就绪或 `Ctrl+C` 结束；这一步不下载所有目标平台。输出保存到 `<操作日志>.discovery-sdk`；每次尝试结束后，将输出和退出码追加到 `<操作日志>.discovery-sdk.attempts.log`，中断时保留当次日志。公共组件完成后才运行短时 `flutter devices --machine`，避免机器模式下的隐式下载被设备查询超时反复中止。
 

@@ -963,12 +963,12 @@ sanitize_stream() {
 # 显示内置自述；SourceTree 转交终端，终端先确认再进入业务。
 show_script_intro_and_wait() {
   prepare_display_context "$@"
-  print -r -- "${COLOR_RED}================ 只拉取远程代码 ================${COLOR_RESET}"
-  print -r -- "${COLOR_BLUE}1、同步当前仓库明确的远程上游，再向下按各层父仓记录的提交检出子模块；不提交、不推送。${COLOR_RESET}"
-  jobs_prompt_output --question print -r -- "${COLOR_BLUE}2、先抓取远程，失败后空回车重试，直到成功；任意非空输入或 Ctrl+C 取消。本地内容须另行精确输入 YES 才舍弃。${COLOR_RESET}"
-  print -r -- "${COLOR_BLUE}3、子模块只跟随 gitlink，不追分支最新；子仓源码、暂存指针、独有游离提交和有损路径变更均停止。${COLOR_RESET}"
-  jobs_prompt_output print -r -- "${COLOR_BLUE}4、SourceTree 打开独立终端；回车继续，Ctrl+C 取消；日志：${LOG_FILE}${COLOR_RESET}"
-  print -r -- "${COLOR_BLUE}5、成功后刷新运行中的 SourceTree 当前仓库缓存，可能切到该仓库窗口；不删除账号、书签或设置，自动化 / 辅助功能不可用时提示手动 Cmd+R。${COLOR_RESET}"
+  print -r -- "${COLOR_GREEN}================ 只拉取远程代码 ================${COLOR_RESET}"
+  print -r -- "${COLOR_GREEN}1、同步当前仓库明确的远程上游，再向下按各层父仓记录的提交检出子模块；不提交、不推送。${COLOR_RESET}"
+  print -r -- "${COLOR_GREEN}2、先抓取远程，失败后空回车重试，直到成功；任意非空输入或 Ctrl+C 取消。本地内容须另行精确输入 YES 才舍弃。${COLOR_RESET}"
+  print -r -- "${COLOR_GREEN}3、子模块只跟随 gitlink，不追分支最新；子仓源码、暂存指针、独有游离提交和有损路径变更均停止。${COLOR_RESET}"
+  print -r -- "${COLOR_GREEN}4、SourceTree 打开独立终端；回车继续，Ctrl+C 取消；日志：${LOG_FILE}${COLOR_RESET}"
+  print -r -- "${COLOR_GREEN}5、成功后刷新运行中的 SourceTree 当前仓库缓存，可能切到该仓库窗口；不删除账号、书签或设置，自动化 / 辅助功能不可用时提示手动 Cmd+R。${COLOR_RESET}"
   if (( IS_SOURCETREE_RUNTIME )); then
     open_terminal_for_repository "$@"
     exit $?
@@ -977,9 +977,11 @@ show_script_intro_and_wait() {
     jobs_prompt_output print -u2 -r -- "请在可交互终端运行；非交互输入不能代替回车或 YES 确认。"
     exit 1
   fi
-  local answer=""
-  IFS= read -r "answer?$(jobs_prompt_render '👉 已了解用途与风险，按回车继续；Ctrl+C 取消：')" || exit 1
-  [[ -z "$answer" ]] || { print -r -- '已取消。'; exit 2; }
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 1
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 用 AppleScript argv 和 shell 引号传递路径，启动器不执行 Git 业务。
 open_terminal_for_repository() {

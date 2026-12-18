@@ -524,7 +524,7 @@ jobs_terminal_style_bootstrap() {
 jobs_terminal_style_bootstrap "$0" "$@"
 # <<< Jobs terminal style protection v1 <<<
 
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
 # JOBS_INPUT_CHOICE_STYLE_BEGIN
 # 只展示提示选项；不读取答案、不改变默认值、返回码或业务环境。
 # URL仅供显示；纯文本日志传color=0。
@@ -852,32 +852,21 @@ jobs_prompt_tee() {
 }
 # JOBS_INPUT_CHOICE_STYLE_END
 
-jobs_intro_style_base() {
+jobs_intro_style() {
+  setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
     intro_color=1
   fi
-  /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
+  /usr/bin/awk -v color="$intro_color" '
     BEGIN { esc = sprintf("%c", 27) }
     {
       gsub(esc "\\[[0-9;]*m", "")
       gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
       if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
-      numbered = ($0 ~ /^[[:space:]➤ℹ🔹✔⚠]*([0-9]+[、.)）]|[0-9]+️⃣|[-•])/)
-      heading = ($0 ~ /^[[:space:]]*#{1,6}[[:space:]]/ || $0 ~ /[：:][[:space:]]*$/ || $0 ~ /^[[:space:]]*[=━─-]{3}/)
-      title = (!numbered && (role == "title" || heading))
-      if (role == "auto" && !seen && !numbered) title = 1
-      if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc "[0;32m", $0, esc "[0m"
     }
-  '
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
-jobs_intro_style() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_style_base "$@" | jobs_url_stream
+  ' | jobs_url_format "$intro_color" 1
 }
 # 解析脚本真实路径，兼容 Sourcetree 只传脚本名的运行环境。
 resolve_script_path() {
@@ -1002,26 +991,25 @@ show_script_intro_and_wait() {
     clear
   fi
 
-  highlight_echo "============================== 脚本内置自述 ==============================" | jobs_intro_style title
   note_echo "脚本名称：${SCRIPT_BASENAME}.command" | jobs_intro_style title
-  note_echo "脚本路径：${SCRIPT_PATH}" | jobs_intro_style body
   note_echo "核心用途：解析 Sourcetree 传入目标，输出物理绝对地址，并复制到 macOS 剪贴板。" | jobs_intro_style body
-  note_echo "参数建议：Sourcetree 自定义动作参数填写 \$REPO；也支持命令行直接传入文件或目录路径。" | jobs_intro_style body
   note_echo "安全边界：不提交、不推送、不删除、不修改 Git 索引或业务文件。" | jobs_intro_style body
-  note_echo "运行策略：Sourcetree 内无交互连续执行；终端独立运行需回车确认。" | jobs_intro_style body | jobs_prompt_filter
+  note_echo "运行策略：Sourcetree 内无交互连续执行；终端独立运行需回车确认。" | jobs_intro_style body
   gray_echo "日志文件：${LOG_FILE}" | jobs_intro_style body
-  highlight_echo "=============================================================================" | jobs_intro_style title
 
   if [[ "$IS_SOURCETREE_RUNTIME" == "1" ]]; then
-    gray_echo "已识别 Sourcetree 自定义动作，跳过回车等待。" | jobs_intro_style body | jobs_prompt_filter
+    gray_echo "已识别 Sourcetree 自定义动作，跳过回车等待。" | jobs_intro_style body
     return 0
   fi
   if [[ ! -t 0 ]]; then
     exit_with_error "当前不是 Sourcetree，且没有可交互输入；请在终端中重新运行。"
   fi
 
-  echo "" | jobs_intro_style body
-  read -r "?$(jobs_prompt_render "👉 已阅读说明，按回车继续执行；按 Ctrl+C 取消：")" _ || exit_with_error "读取确认失败，已取消执行。"
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit_with_error "读取确认失败，已取消执行。"
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 初始化 zsh 选项，确保后续路径处理行为稳定。
 initialize_script_runtime() {

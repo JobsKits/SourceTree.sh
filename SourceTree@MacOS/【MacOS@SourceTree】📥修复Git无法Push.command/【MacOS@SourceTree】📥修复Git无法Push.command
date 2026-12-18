@@ -1227,19 +1227,12 @@ parse_arguments() {
   REPO="${REPO:A}"
 }
 # 渲染标题与正文，彩色仅在完整终端启用。
-jobs_intro_line_base() {
-  local role="$1" message="$2" color='0;34'
-  [[ "$role" != title ]] || color='1;31'
-  if (( PLAIN_OUTPUT )); then
-    print -r -- "$message"
-  else
-    printf '\033[%sm%s\033[0m\n' "$color" "$message"
-  fi
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
 intro_line() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_line_base "$@" | jobs_url_stream
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
+    printf '\033[0;32m%s\033[0m\n' "$2" | jobs_url_format 1 1
+  else
+    print -r -- "$2"
+  fi
 }
 # 先展示写死的自述，真实执行前保留终端防误触。
 show_script_intro_and_wait() {
@@ -1256,8 +1249,11 @@ show_script_intro_and_wait() {
   fi
   (( APPROVED || DIAGNOSE )) && return 0
   [[ -t 0 ]] || fail '缺少交互终端；请在终端运行，或明确传 --yes / --diagnose。'
-  local answer
-  read -r "answer?$(jobs_prompt_render '已了解影响，按回车继续检查；Ctrl+C 取消：')" || exit 130
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 130
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # Sourcetree 启动进程只转交参数；不会在输出窗口等待选择。
 handoff_if_needed() {

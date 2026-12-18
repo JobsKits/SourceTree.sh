@@ -4,7 +4,7 @@
 # - 核心用途：在明确工程目录执行 pod install，默认纯净模式且不更新规格索引。
 # - 影响范围：下载项目依赖，可能更新 Pods、Podfile.lock 和工作区；递归需显式开启。
 # - 运行提示：Sourcetree 无交互；终端先展示自述并按回车确认，Ctrl+C 取消。
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
 # JOBS_ST_REQUIRED_TOOL_CLOSURE_V1_BEGIN
 # 缺少必要工具时才交给真实终端，原参数、工作目录和已解析目标均按数据传递。
 # >>> Jobs Homebrew regional downloads >>>
@@ -1812,32 +1812,21 @@ jobs_prompt_tee() {
 }
 # JOBS_INPUT_CHOICE_STYLE_END
 
-jobs_intro_style_base() {
+jobs_intro_style() {
+  setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
     intro_color=1
   fi
-  /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
+  /usr/bin/awk -v color="$intro_color" '
     BEGIN { esc = sprintf("%c", 27) }
     {
       gsub(esc "\\[[0-9;]*m", "")
       gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
       if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
-      numbered = ($0 ~ /^[[:space:]➤ℹ🔹✔⚠]*([0-9]+[、.)）]|[0-9]+️⃣|[-•])/)
-      heading = ($0 ~ /^[[:space:]]*#{1,6}[[:space:]]/ || $0 ~ /[：:][[:space:]]*$/ || $0 ~ /^[[:space:]]*[=━─-]{3}/)
-      title = (!numbered && (role == "title" || heading))
-      if (role == "auto" && !seen && !numbered) title = 1
-      if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc "[0;32m", $0, esc "[0m"
     }
-  '
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
-jobs_intro_style() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_style_base "$@" | jobs_url_stream
+  ' | jobs_url_format "$intro_color" 1
 }
 
 SCRIPT_SOURCE="$0"
@@ -1958,12 +1947,11 @@ show_script_intro_and_wait() {
   print -r -- "影响：依赖、锁文件与 workspace；日志：${LOG_FILE}；Ctrl+C 取消。" | jobs_intro_style body
   [[ "$IS_SOURCETREE_RUNTIME" == 1 ]] && return 0
   [[ -t 0 ]] || die "当前不是 Sourcetree 且没有可交互输入，请在终端运行。"
-  local intro_answer=""
-  if ! IFS= read -r "intro_answer?$(jobs_prompt_render "👉 按回车继续；非空输入取消；Ctrl+C 取消：")"; then
-    skip_echo "输入已结束，本次未运行 pod install。"
-    exit 1
-  fi
-  [[ -z "$intro_answer" ]] || { skip_echo "已取消，本次未运行 pod install。"; exit 0; }
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || { skip_echo "输入已结束，本次未运行 pod install。"; exit 1; }
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 解析单个明确目录和独立选项，避免后续参数静默覆盖目标。
 parse_pod_install_args() {

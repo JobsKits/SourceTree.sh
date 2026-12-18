@@ -36,7 +36,7 @@
 /bin/zsh './【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command' --recursive --deployment --repo-update '/项目父目录'
 ```
 
-终端显示固定内置自述，只接受回车继续；非空输入取消，EOF 以失败状态退出，`Ctrl+C` 取消。Sourcetree 仓库动作传 `$REPO`，健康环境按原协议连续执行。只有必要工具缺失时才交给真实 Terminal，按原文保留目标、工作目录、参数及明确设置的 Ruby / Gem 配置；原动作停止，结果在 Terminal 查看，不重复启动窗口。非 Sourcetree 且没有可交互输入时退出。
+终端显示固定内置自述，只接受空回车继续，非空输入会重新提示，EOF 以失败状态退出，`Ctrl+C` 取消。Sourcetree 仓库动作传 `$REPO`，健康环境按原协议连续执行。只有必要工具缺失时才交给真实 Terminal，按原文保留目标、工作目录、参数及明确设置的 Ruby / Gem 配置；原动作停止，结果在 Terminal 查看，不重复启动窗口。非 Sourcetree 且没有可交互输入时退出。
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、参数和默认值 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

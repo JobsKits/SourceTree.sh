@@ -1246,12 +1246,24 @@ finish_tests() {
   return 1
 }
 # 先说明临时夹具边界；自动化调用须显式选择 --run。
+jobs_intro_text() {
+  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" && "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
+    printf '\033[0;32m%s\033[0m\n' "$1"
+  else
+    print -r -- "$1"
+  fi
+}
+
 show_test_intro_and_wait() {
-  print -r -- '逐层推送别名隔离回归：仅系统临时目录中的本地 Git；SSH / HTTP 均禁止。'
-  print -r -- '日志：本轮临时目录逐例保存，失败保留；Ctrl+C 可取消。'
+  jobs_intro_text '逐层推送别名隔离回归：仅系统临时目录中的本地 Git；SSH / HTTP 均禁止。'
+  jobs_intro_text '日志：本轮临时目录逐例保存，失败保留；Ctrl+C 可取消。'
   [[ "${1:-}" != --run ]] || return 0
   [[ -t 0 ]] || { print -u2 -r -- '请在终端确认，或显式传 --run 启动隔离回归。'; exit 2; }
-  IFS= read -r "?$(jobs_prompt_render '已了解测试范围，按回车继续；Ctrl+C 取消：')" _ || exit 130
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '按回车继续，Ctrl+C 取消：')" || exit 130
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 初始化失败时保留原退出码并停止后续用例，避免空路径误操作。
 prepare_test_workspace_or_stop() {

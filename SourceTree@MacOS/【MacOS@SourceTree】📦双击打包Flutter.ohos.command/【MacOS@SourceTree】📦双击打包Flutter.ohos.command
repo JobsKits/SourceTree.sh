@@ -3334,15 +3334,12 @@ warn_echo() { color_log '1;33' "⚠ $1"; }
 # 输出失败原因。
 error_echo() { color_log '1;31' "✖ $1"; }
 # 自述标题红色加粗，正文蓝色常规字重。
-jobs_intro_line_base() {
-  local style='0;34'
-  [[ "$1" == title ]] && style='1;31'
-  color_log "$style" "$2"
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
 intro_line() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_line_base "$@" | jobs_url_stream
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
+    printf '\033[0;32m%s\033[0m\n' "$2" | jobs_url_format 1 1
+  else
+    print -r -- "$2"
+  fi
 }
 # 首先展示固定自述，确认之前不写日志或改动工程。
 show_script_intro_and_wait() {
@@ -3357,7 +3354,7 @@ show_script_intro_and_wait() {
   intro_line body '2、依赖：鸿蒙适配 Flutter → Dart / 鸿蒙 SDK → Node / ohpm / Hvigor / Java。'
   intro_line body '3、影响：联网解析依赖、执行工程构建与现有签名配置，写入缓存和构建目录。'
   intro_line body '4、策略：健康工具复用；只为已选工程准备明确fork SDK或固定SDL工具链，不猜普通Flutter、不创建ohos平台、不修改证书或系统环境配置。'
-  jobs_prompt_output intro_line body '5、Sourcetree 传入仓库路径后连续执行；独立终端回车继续，Ctrl+C 取消。'
+  intro_line body '5、Sourcetree 传入仓库路径后连续执行；独立终端回车继续，Ctrl+C 取消。'
   intro_line body "日志：$LOG_FILE"
   intro_line title '===================================================='
   [[ "$IS_SOURCETREE_RUNTIME" == 1 ]] && return 0
@@ -3365,9 +3362,11 @@ show_script_intro_and_wait() {
     error_echo '当前不是 Sourcetree 且没有交互输入，请在终端运行。'
     exit 1
   fi
-  local answer=""
-  IFS= read -r "answer?$(jobs_prompt_render '👉 按回车继续；非空输入取消；Ctrl+C 取消：')" || exit 1
-  [[ -z "$answer" ]] || exit 0
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 1
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 确认后配置当前进程和日志，保留调用者 PATH 优先级。
 initialize_script_runtime() {

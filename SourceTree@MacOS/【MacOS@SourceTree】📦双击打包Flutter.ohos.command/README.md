@@ -74,7 +74,7 @@ zsh "./【MacOS@SourceTree】📦双击打包Flutter.ohos.command" \
 
 `OHOS_SDK_HOME` 与 `DEVECO_SDK_HOME` 对应的 SDK 结构和探测分支不同，脚本不将二者无条件互设。适配 SDK 已保存的 `flutter config --ohos-sdk` 设置可能优先于环境变量，异常时应同时核对现有 Flutter 配置与构建日志。Java 先复用健康现有配置或同包 JBR；刚准备的固定 CLT 没有 Java 时，才获取既有构建流程的 `openjdk@17` 并复检 java／javac，不升级健康 Java。profile 模式需要工程已有对应 `buildModeSet`，脚本不自动改工程配置。
 
-Sourcetree 必要修复只交接一次 Terminal，保留已解析项目、原 cwd／argv 及显式鸿蒙 SDK、DevEco、FVM 来源／缓存白名单；原进程不继续构建。Terminal 回车继续，非空输入取消。健康路径不新增确认或安装。
+Sourcetree 必要修复只交接一次 Terminal，保留已解析项目、原 cwd／argv 及显式鸿蒙 SDK、DevEco、FVM 来源／缓存白名单；原进程不继续构建。Terminal 直接回车继续，非空输入会重新提示。健康路径不新增确认或安装。
 
 华为工具制品从 libsdl.org 目录发现实际 Mac ARM64 稳定版；已审阅下载样本：2025336267 字节，镜像快照 SHA-256 为 47d0e558b8285e1452f4d3611863027ec0d1135642761bef23402434e22382d4。沿用 Harmony tools-only 的安全归档、符号链接、原子发布及许可协议；此摘要未冒称华为官方摘要。健康旧缓存保留，只清理本轮暂存，不下载系统镜像或启动设备。临时网络故障持续重试；取消、404／认证／证书、权限或校验错误停止。当前固定制品只核实 ARM64，其它架构不猜地址、不转官网。可通过 HARMONY_CLT_ARCHIVE 提供同一快照本地归档。 镜像若轮换到尚无可信摘要的新制品，则保留现有工具并停止自动安装。
 

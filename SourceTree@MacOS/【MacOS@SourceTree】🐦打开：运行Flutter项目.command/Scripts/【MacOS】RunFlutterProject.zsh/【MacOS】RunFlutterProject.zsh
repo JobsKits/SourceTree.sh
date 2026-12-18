@@ -2719,19 +2719,12 @@ ANDROID_RUN_SDKMANAGER=""
 ANDROID_RUN_ADB=""
 typeset -a ROWS=()
 
-jobs_intro_line_base() {
-  local role="$1" message="$2" code="0;34"
-  [[ "$role" == title ]] && code="1;31"
-  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" ]]; then
-    printf '\033[%sm%s\033[0m\n' "$code" "$message"
-  else
-    print -r -- "$message"
-  fi
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
 intro_line() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_line_base "$@" | jobs_url_stream
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
+    printf '\033[0;32m%s\033[0m\n' "$2" | jobs_url_format 1 1
+  else
+    print -r -- "$2"
+  fi
 }
 # 交互入口先说明影响；launchd 的既有 worker 协议不读取终端输入。
 show_script_intro_and_wait() {
@@ -2742,14 +2735,16 @@ show_script_intro_and_wait() {
   intro_line body '3、iOS / Android 可启动已有模拟器；缺失时选择型号、系统版本并确认创建，Android 镜像与缺失运行组件会单独确认下载。'
   intro_line body '4、可能下载项目依赖、生成构建文件；项目声明的 FVM SDK 缺失时会确认后下载，不安装或升级全局 Flutter / Xcode。'
   intro_line body '5、日志与会话保存在用户资源库 Application Support/JobsFlutterRunner/sessions。'
-  jobs_prompt_output intro_line body '6、回车继续，非空或 Ctrl+C 取消；运行后 d 离开日志，s 停止后台任务。'
+  intro_line body '6、回车继续，非空或 Ctrl+C 取消；运行后 d 离开日志，s 停止后台任务。'
   intro_line body '项目 FVM：仅项目声明 FVM 且管理器缺失或损坏时，经已确认的 Homebrew 链补齐；不替换显式 JOBS_FVM_BIN 或项目版本。'
   intro_line body '选择器：仅确需列表且 fzf 缺失或损坏时，经本次确认用 Homebrew 补齐；新装时选择系统或用户目录并保存自身 shellenv 配置。'
   intro_line body '7、设备、模拟器型号与系统版本使用 fzf 方向键或 Tab 选择；唯一真实候选自动复用，不退回编号输入。'
   [[ -t 0 ]] || { print -u2 -r -- '需要交互终端；未确认，不会启动 Flutter。'; exit 1; }
-  local answer=""
-  IFS= read -r "answer?$(jobs_prompt_render '已了解用途与范围，按回车继续；非空取消：')" || exit 0
-  [[ -z "$answer" ]] || exit 0
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 0
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 复用 worker 的非交互协议；交互确认后才创建日志及退出清理。
 initialize_runtime() {

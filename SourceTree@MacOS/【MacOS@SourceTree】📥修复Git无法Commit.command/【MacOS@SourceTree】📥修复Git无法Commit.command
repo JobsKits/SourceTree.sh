@@ -525,7 +525,7 @@ jobs_terminal_style_bootstrap() {
 jobs_terminal_style_bootstrap "$0" "$@"
 # <<< Jobs terminal style protection v1 <<<
 
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
 # JOBS_INPUT_CHOICE_STYLE_BEGIN
 # 只展示提示选项；不读取答案、不改变默认值、返回码或业务环境。
 # URL仅供显示；纯文本日志传color=0。
@@ -853,32 +853,21 @@ jobs_prompt_tee() {
 }
 # JOBS_INPUT_CHOICE_STYLE_END
 
-jobs_intro_style_base() {
+jobs_intro_style() {
+  setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
     intro_color=1
   fi
-  /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
+  /usr/bin/awk -v color="$intro_color" '
     BEGIN { esc = sprintf("%c", 27) }
     {
       gsub(esc "\\[[0-9;]*m", "")
       gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
       if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
-      numbered = ($0 ~ /^[[:space:]➤ℹ🔹✔⚠]*([0-9]+[、.)）]|[0-9]+️⃣|[-•])/)
-      heading = ($0 ~ /^[[:space:]]*#{1,6}[[:space:]]/ || $0 ~ /[：:][[:space:]]*$/ || $0 ~ /^[[:space:]]*[=━─-]{3}/)
-      title = (!numbered && (role == "title" || heading))
-      if (role == "auto" && !seen && !numbered) title = 1
-      if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc "[0;32m", $0, esc "[0m"
     }
-  '
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
-jobs_intro_style() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_style_base "$@" | jobs_url_stream
+  ' | jobs_url_format "$intro_color" 1
 }
 # 解析脚本真实路径，兼容 Sourcetree 只传入脚本名的运行环境。
 resolve_script_path() {
@@ -1037,24 +1026,14 @@ show_script_intro_and_wait() {
     clear
   fi
 
-  highlight_echo "============================== 脚本内置自述 ==============================" | jobs_intro_style title
   note_echo "脚本名称：${SCRIPT_BASENAME}.command" | jobs_intro_style title
-  note_echo "核心行为：把 Commit 阻塞拆成 8 个独立场景，逐项检测/修复，最后验证索引入口已经解锁。" | jobs_intro_style body
-  note_echo "路径修复：检测到原文件已变目录、原目录已暂存为同名文件，或缺失旧文件已暂存删除/迁移时，只检查和暂存旧文件删除；先 add 新路径后 rm 旧路径的情况会核对并显示已暂存替换，保留新文件、无关修改和部分暂存；--repair-paths 可显式启用，--stage-all 沿用完整暂存。" | jobs_intro_style body
-  note_echo "适用场景：Git 异常退出遗留索引锁、普通变更、文件与同名目录转换、缺失子模块工作树、旧 gitlink 删除，以及 .git/core.worktree 路径错位。" | jobs_intro_style body
-  note_echo "过滤器修复：先检查 jobs-markdown-toc 的 Node 入口；优先复用 Homebrew opt 稳定入口，只按本仓一致的安装记录修复并备份。--repair-filters 仅修过滤器，不暂存文件。" | jobs_intro_style body
-  note_echo "锁处理策略：锁仍被进程持有时立即停止；只有确认无人占用时才移动到 Git 元数据备份目录。" | jobs_intro_style body
-  note_echo "路径迁移：旧 gitlink 已登记但目录已改名时，会同步修复 .gitmodules、core.worktree 和父仓索引。" | jobs_intro_style body
-  note_echo "副本修复：已登记到 .gitmodules 的同源子模块副本，会尝试创建独立 gitdir 后继续。" | jobs_intro_style body
-  note_echo "子模块策略：缺失时尝试初始化；内部有修改时保持原状并警告，不阻断父仓索引刷新。" | jobs_intro_style body
-  note_echo "典型报错：please stage your changes to .gitmodules or stash them to proceed。" | jobs_intro_style body
-  note_echo "安全边界：不终止 Git 进程、不直接删除索引锁、不提交、不推送、不暂存子模块内部内容、不主动删除工作区文件。" | jobs_intro_style body
-  note_echo "文档关系：同目录 README.md 只作为静态说明，脚本运行时不依赖它。" | jobs_intro_style body
+  note_echo "检查提交阻塞，按需修复索引锁、路径冲突、目录过滤器和子模块登记。" | jobs_intro_style body
+  note_echo "可能备份闲置锁、初始化子模块、更新 .gitmodules 和暂存变更。--repair-filters 仅修过滤器。" | jobs_intro_style body
+  note_echo "保留占用中的锁和子模块内部改动，不提交、不推送。" | jobs_intro_style body
   gray_echo "日志文件：${LOG_FILE}" | jobs_intro_style body
-  highlight_echo "=============================================================================" | jobs_intro_style title
 
   if [[ "$IS_SOURCETREE_RUNTIME" == "1" ]]; then
-    gray_echo "已识别 Sourcetree 自定义动作，跳过回车等待。" | jobs_intro_style body | jobs_prompt_filter
+    gray_echo "已识别 Sourcetree 自定义动作，跳过回车等待。" | jobs_intro_style body
     return 0
   fi
   if [[ ! -t 0 ]]; then
@@ -1062,8 +1041,11 @@ show_script_intro_and_wait() {
     exit 1
   fi
 
-  echo "" | jobs_intro_style body
-  read -r "?$(jobs_prompt_render "👉 已阅读说明，按回车继续执行；按 Ctrl+C 取消：")" _ || exit 1
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 1
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 解析兼容的仓库参数与可选修复范围，未知参数在业务前停止。
 parse_commit_repair_mode() {

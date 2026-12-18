@@ -4,7 +4,7 @@
 # - 核心用途：为终端与 Sourcetree 两个入口执行同一套 pod update 流程。
 # - 影响范围：按 Podfile 约束更新当前项目依赖，可能写入 Pods、Podfile.lock 和 Xcode 工作区。
 # - 运行提示：终端显示自述后按回车继续；Sourcetree 内运行由对应菜单动作直接触发。
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
@@ -678,31 +678,21 @@ jobs_prompt_color_ready() {
     [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]
 }
 # 按正文和标题角色输出自述。
-jobs_intro_style_base() {
-  local intro_color="$2"
-  /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
-    BEGIN { esc = sprintf("%c", 27) }
-    {
-      gsub(esc "\\[[0-9;]*m", "")
-      gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
-      if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
-      numbered = ($0 ~ /^[[:space:]➤ℹ🔹✔⚠]*([0-9]+[、.)）]|[0-9]+️⃣|[-•])/)
-      heading = ($0 ~ /^[[:space:]]*#{1,6}[[:space:]]/ || $0 ~ /[：:][[:space:]]*$/ || $0 ~ /^[[:space:]]*[=━─-]{3}/)
-      title = (!numbered && (role == "title" || heading))
-      if (role == "auto" && !seen && !numbered) title = 1
-      if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
-    }
-  '
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
 jobs_intro_style() {
   setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
   if [[ -t 1 ]] && jobs_prompt_color_ready; then
     intro_color=1
   fi
-  jobs_intro_style_base "$1" "$intro_color" | jobs_url_stream
+  /usr/bin/awk -v color="$intro_color" '
+    BEGIN { esc = sprintf("%c", 27) }
+    {
+      gsub(esc "\\[[0-9;]*m", "")
+      gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
+      if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
+      printf "%s%s%s\n", esc "[0;32m", $0, esc "[0m"
+    }
+  ' | jobs_url_format "$intro_color" 1
 }
 
 SCRIPT_SOURCE="$0"
@@ -812,18 +802,12 @@ APPLESCRIPT
 # 等待交互终端中的空回车，避免误启动更新。
 confirm_pod_update() {
   [[ -t 0 && -t 1 ]] || die "更新需要交互终端，请在 Terminal 中重新运行。" 2
-  local answer=""
-  local prompt='按回车开始更新；输入其它内容或按 Ctrl+C 取消：'
   print -r -- "项目目录：$TARGET_DIRECTORY" | jobs_intro_style body
-  if [[ -t 2 ]] && jobs_prompt_color_ready; then
-    printf '\033[1;31m%s\033[0m' "$prompt" >&2
-  else
-    printf '%s' "$prompt" >&2
-  fi
-  if ! IFS= read -r answer || [[ -n "$answer" ]]; then
-    pod_result SKIP 33 "已取消，本次未运行 pod update。"
-    exit 0
-  fi
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r 'jobs_intro_reply?直接按回车继续，Ctrl+C 取消：' || { pod_result SKIP 33 "已取消，本次未运行 pod update。"; exit 0; }
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 准备私有日志，复用当前终端的 CocoaPods 环境。
 initialize_runtime() {

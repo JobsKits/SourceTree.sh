@@ -444,7 +444,7 @@ function Invoke-JobsSourceTreeEntryAdapter {
         if ($SourceTree -and -not $Target) { throw 'Sourcetree 动作缺少目标参数，未启动终端或业务。' }
         if (-not $Target) { $Target = (Get-Location).Path }
         if ($SourceTree -and -not $Terminal) {
-            Write-JobsEnterChoiceText 'Jobs：检查 Git 元数据、锁及目录过滤器，修复失效 Node 路径；正在转交独立终端进行确认，Sourcetree 窗口不等待输入。'
+            Write-JobsEnterChoiceText 'Jobs：检查 Git 元数据、锁及目录过滤器，修复失效 Node 路径；正在转交独立终端进行确认，Sourcetree 窗口不等待输入。' -ForegroundColor Green
             $payload = @{ Script=$PSCommandPath; Target=$Target; Option=$Option; Value=$Value } | ConvertTo-Json -Compress
             $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload))
             $code = '$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("'+$data+'"))|ConvertFrom-Json; & $p.Script -Target $p.Target -Option $p.Option -Value $p.Value -Terminal'
@@ -452,13 +452,17 @@ function Invoke-JobsSourceTreeEntryAdapter {
             Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand',$encoded) | Out-Null
             exit 0
         }
-        Write-JobsEnterChoiceText 'Jobs | 📥修复Git无法Commit' -ForegroundColor Red
-        Write-JobsEnterChoiceText '用途：检查 Git 元数据、锁及目录过滤器，修复失效 Node 路径。'
-        Write-JobsEnterChoiceText '影响：仅所选仓库；失效过滤器先备份再更新本仓配置及安装记录，不禁用过滤器、不改全局配置。'
+        Write-JobsEnterChoiceText 'Jobs | 📥修复Git无法Commit' -ForegroundColor Green
+        Write-JobsEnterChoiceText '用途：检查 Git 元数据、锁及目录过滤器，修复失效 Node 路径。' -ForegroundColor Green
+        Write-JobsEnterChoiceText '影响：仅所选仓库；失效过滤器先备份再更新本仓配置及安装记录，不禁用过滤器、不改全局配置。' -ForegroundColor Green
         Write-JobsEnterChoiceText '边界：不真实暂存、提交或推送；无目录过滤器直接跳过，Node 缺失时停止。残留锁归档仍需 YES。日志：%TEMP%\JobsSourceTree*。'
-        Write-JobsEnterChoiceText 'Ctrl+C 取消；缺少 SDK/工具时停止，不自动更换项目版本。'
+        Write-JobsEnterChoiceText 'Ctrl+C 取消；缺少 SDK/工具时停止，不自动更换项目版本。' -ForegroundColor Green
         if ([Console]::IsInputRedirected) { throw '需要独立交互终端；没有确认不能继续。' }
-        [void](Read-JobsEnterChoiceHost '按回车继续')
+        do {
+            Write-JobsEnterChoiceText '直接按回车继续，Ctrl+C 取消：' -NoNewline -Question
+            $introAnswer = [Console]::ReadLine()
+            if ($null -eq $introAnswer) { throw '输入已结束，已取消。' }
+        } while ($introAnswer.Length -ne 0)
         Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Scripts/SourceTree.psm1') -Force -DisableNameChecking
         Invoke-JobsSourceTreeAction -Action 'commit-repair' -Target $Target -Option $Option -Value $Value
     } catch {

@@ -440,10 +440,10 @@ function Invoke-JobsSourceTreeEntryAdapter {
     $ErrorActionPreference = 'Stop'
     $exitCode = 0
     try {
-        Write-JobsEnterChoiceText 'Jobs | 🌍打开远程仓库地址'
-        Write-JobsEnterChoiceText '用途：打开所选 Git 远程对应的 HTTP(S) 仓库网页。全部 remote 的 fetch/push 地址去重，单地址直接执行，多地址使用 fzf。'
-        Write-JobsEnterChoiceText '影响：剪贴板或默认浏览器；只读 Git，不提交、不推送、不改 Git 配置。日志在系统临时目录 JobsSourceTree*。'
-        Write-JobsEnterChoiceText '运行：Sourcetree 无输入等待；需要选择/安装时打开独立终端。终端先回车确认，Ctrl+C 取消。'
+        Write-JobsEnterChoiceText 'Jobs | 🌍打开远程仓库地址' -ForegroundColor Green
+        Write-JobsEnterChoiceText '用途：打开所选 Git 远程对应的 HTTP(S) 仓库网页。全部 remote 的 fetch/push 地址去重，单地址直接执行，多地址使用 fzf。' -ForegroundColor Green
+        Write-JobsEnterChoiceText '影响：剪贴板或默认浏览器；只读 Git，不提交、不推送、不改 Git 配置。日志在系统临时目录 JobsSourceTree*。' -ForegroundColor Green
+        Write-JobsEnterChoiceText '运行：Sourcetree 无输入等待；需要选择/安装时打开独立终端。终端先回车确认，Ctrl+C 取消。' -ForegroundColor Green
         Write-JobsEnterChoiceText '依赖：健康 Git/fzf 复用；缺失时经确认使用 WinGet 安装/修复一次，刷新当前进程 PATH 并复检。'
         if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw '此入口仅支持 Windows，请使用 MacOS 目录。' }
         if (-not $Target) {
@@ -452,7 +452,11 @@ function Invoke-JobsSourceTreeEntryAdapter {
         }
         if (-not $SourceTree -or $Terminal) {
             if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { throw '需要独立交互终端；没有确认不能继续。' }
-            [void](Read-JobsEnterChoiceHost '按回车继续；Ctrl+C 取消')
+            do {
+                Write-JobsEnterChoiceText '直接按回车继续，Ctrl+C 取消：' -NoNewline -Question
+                $introAnswer = [Console]::ReadLine()
+                if ($null -eq $introAnswer) { throw '输入已结束，已取消。' }
+            } while ($introAnswer.Length -ne 0)
         }
         Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Scripts/SourceTree.psm1') -Force -DisableNameChecking
         Invoke-JobsSourceTreeAction -Action 'remote-open' -Target $Target -SourceTree:($SourceTree -and -not $Terminal) -EntryScript $PSCommandPath

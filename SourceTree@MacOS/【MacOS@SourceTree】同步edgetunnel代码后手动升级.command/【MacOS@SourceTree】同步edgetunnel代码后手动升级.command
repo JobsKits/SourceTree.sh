@@ -793,7 +793,7 @@ jobs_terminal_style_bootstrap "$0" "$@"
 # <<< Jobs terminal style protection v1 <<<
 
 # ============================== 基础路径 ==============================
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
 # >>> Jobs Homebrew install choice >>>
 # 输出安装诊断，避免混入返回的命令路径。
 # JOBS_INPUT_CHOICE_STYLE_BEGIN
@@ -1549,32 +1549,21 @@ jobs_brew_stop_failed_install() {
   esac
 }
 # <<< Jobs Homebrew install choice <<<
-jobs_intro_style_base() {
+jobs_intro_style() {
+  setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
     intro_color=1
   fi
-  /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
+  /usr/bin/awk -v color="$intro_color" '
     BEGIN { esc = sprintf("%c", 27) }
     {
       gsub(esc "\\[[0-9;]*m", "")
       gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
       if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
-      numbered = ($0 ~ /^[[:space:]➤ℹ🔹✔⚠]*([0-9]+[、.)）]|[0-9]+️⃣|[-•])/)
-      heading = ($0 ~ /^[[:space:]]*#{1,6}[[:space:]]/ || $0 ~ /[：:][[:space:]]*$/ || $0 ~ /^[[:space:]]*[=━─-]{3}/)
-      title = (!numbered && (role == "title" || heading))
-      if (role == "auto" && !seen && !numbered) title = 1
-      if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc "[0;32m", $0, esc "[0m"
     }
-  '
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
-jobs_intro_style() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_style_base "$@" | jobs_url_stream
+  ' | jobs_url_format "$intro_color" 1
 }
 readonly SCRIPT_ENTRY_SOURCE="$0"
 jobs_fzf_note() {
@@ -1967,17 +1956,9 @@ show_readme_and_wait() {
     clear
   fi
 
-  highlight_echo "============================== 脚本内置自述 ==============================" | jobs_intro_style title
   note_echo "脚本名称：${SCRIPT_BASENAME}.command" | jobs_intro_style title
-  note_echo "脚本路径：${SCRIPT_PATH}" | jobs_intro_style body
-  note_echo "运行入口：兼容系统终端双击运行和 Sourcetree 自定义动作运行。" | jobs_intro_style body
   note_echo "核心行为：同步 edgetunnel 后自动确认 Cloudflare KV 绑定，并执行 Worker 部署。" | jobs_intro_style body
-  note_echo "环境策略：系统终端保留清屏、彩色输出和回车确认；Sourcetree 瘦身环境输出纯文本；健康工具直接复用，缺失时转交独立终端确认和准备，原动作停止后续部署。" | jobs_intro_style body | jobs_prompt_filter
-  note_echo "文档关系：同目录 README.md 只作为外部说明文档保留，运行时自述不读取、不拼接、不依赖 README.md。" | jobs_intro_style body
-  warn_echo "继续前请确认 SourceTree 传入路径、当前仓库或拖入路径正确；按 Ctrl+C 可以取消。" | jobs_intro_style body
   gray_echo "日志目录：确认后创建本次独立临时目录" | jobs_intro_style body
-  highlight_echo "=======================================================================" | jobs_intro_style title
-  echo "" | jobs_intro_style body
 
   if [[ "${IS_SOURCETREE_RUNTIME:-0}" == "1" ]]; then
     gray_echo "已识别为 Sourcetree 自定义动作，将跳过交互并连续执行。" | jobs_intro_style body
@@ -1987,9 +1968,11 @@ show_readme_and_wait() {
     error_echo "当前不是 Sourcetree，且没有可交互输入；请在终端中重新运行。"
     exit 1
   fi
-  local intro_answer=""
-  read -r "?$(jobs_prompt_render "👉 已阅读脚本内置自述，按回车继续执行；任意文字或Ctrl+C取消：")" intro_answer || return 130
-  [[ -z "$intro_answer" ]] || return 130
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || return 130
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 仅移除一层配对外引号及行尾，不解释命令或转义。
 strip_outer_quotes() {

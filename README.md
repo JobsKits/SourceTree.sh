@@ -66,6 +66,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+交互终端的首屏自述使用绿色，直接按回车继续。输入文字或空格后会重新提示，按 `Ctrl+C` 或结束输入可取消。业务选项和危险操作另行确认。无颜色终端使用纯文本。
+
 脚本库包含 38 个系统 `/bin/zsh` 入口，每个脚本包有同名 `.command` 和独立 `README.md`（位于 `SourceTree@MacOS/`；按各包独立主脚本计数，不含内部工具；依据当前磁盘目录，2026-11-24）。源码、静态说明和运行时内置自述分别维护；运行时不读取 README。
 
 MacOS 安装器默认将运行库释放到 `~/SourceTree.command`，库内菜单脚本位于 `SourceTree@MacOS/`。备份态为 JobsGenesis 下的 `JobsCommand@SourceTree` Git 工作树。维护时保留两侧已有改动，按相同相对路径同步脚本、README、资源及菜单配置。临时文件和两侧 Git 元数据各自管理。
@@ -114,7 +116,7 @@ macOS 菜单按“打开 → Git 与地址 → 修复 → Flutter 维护 → Coc
 
 - 终端运行：先展示固定内置自述，按各入口提示确认，按 `Ctrl+C` 取消。确认前不写日志、不执行项目业务。没有可交互输入且未明确识别 Sourcetree 时退出。
 - Sourcetree 动作：根据明确环境或父进程链识别，无交互连续执行；相对脚本路径、非 TTY 或 `TERM=dumb` 单独不能作为身份依据。
-- Sourcetree、非 TTY、`NO_COLOR` 使用纯文本输出；完整终端自述标题红色加粗、正文蓝色常规。业务错误不会被最后的成功输出掩盖。
+- Sourcetree、非 TTY、`NO_COLOR` 使用纯文本输出；完整终端自述标题和正文统一使用绿色。业务错误不会被最后的成功输出掩盖。
 - 递归动作跳过 Git、依赖、缓存与生成目录；具体范围及所有权过滤由各包 README 说明，明确目标错误时不回退到其它项目。
 - 普通脚本自述后按回车继续。流程内的可选工具升级回车跳过，输入任意字符后回车执行。危险替换或 hard 回退要求全大写 `YES`。只拉取远程代码、逐层 Push 和 `@终端` 的 CocoaPods 动作会转交独立终端。
 - 在终端执行 `pod update` 时，显示自述后按回车更新。从 Sourcetree 选择 `🫘Pod_Update@Sourcetree` 时，直接更新该仓库目录的 Pod 依赖，输出留在 Sourcetree。

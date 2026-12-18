@@ -444,7 +444,7 @@ function Invoke-JobsSourceTreeEntryAdapter {
         if ($SourceTree -and -not $Target) { throw 'Sourcetree 动作缺少目标参数，未启动终端或业务。' }
         if (-not $Target) { $Target = (Get-Location).Path }
         if ($SourceTree -and -not $Terminal) {
-            Write-JobsEnterChoiceText 'Jobs：选择 Android、Web 或 Windows 设备运行项目；正在转交独立终端进行确认，Sourcetree 窗口不等待输入。'
+            Write-JobsEnterChoiceText 'Jobs：选择 Android、Web 或 Windows 设备运行项目；正在转交独立终端进行确认，Sourcetree 窗口不等待输入。' -ForegroundColor Green
             $payload = @{ Script=$PSCommandPath; Target=$Target; Option=$Option; Value=$Value } | ConvertTo-Json -Compress
             $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload))
             $code = '$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("'+$data+'"))|ConvertFrom-Json; & $p.Script -Target $p.Target -Option $p.Option -Value $p.Value -Terminal'
@@ -452,13 +452,17 @@ function Invoke-JobsSourceTreeEntryAdapter {
             Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand',$encoded) | Out-Null
             exit 0
         }
-        Write-JobsEnterChoiceText 'Jobs | 🐦打开：运行Flutter项目' -ForegroundColor Red
-        Write-JobsEnterChoiceText '用途：选择 Android、Web 或 Windows 设备运行项目。'
-        Write-JobsEnterChoiceText '影响：仅所选项目及入口声明的目标；危险写操作另需 YES。日志：%TEMP%\JobsSourceTree*。'
+        Write-JobsEnterChoiceText 'Jobs | 🐦打开：运行Flutter项目' -ForegroundColor Green
+        Write-JobsEnterChoiceText '用途：选择 Android、Web 或 Windows 设备运行项目。' -ForegroundColor Green
+        Write-JobsEnterChoiceText '影响：仅所选项目及入口声明的目标；危险写操作另需 YES。日志：%TEMP%\JobsSourceTree*。' -ForegroundColor Green
         Write-JobsEnterChoiceText 'Android 模拟器支持启动已有 / 缺失时初始化；确认后可能补齐工具与下载所选镜像。'
         Write-JobsEnterChoiceText '设备用 fzf 上下键及输入筛选，← 返回上一层；Ctrl+C 取消，不自动更换项目 Flutter 版本。'
         if ([Console]::IsInputRedirected) { throw '需要独立交互终端；没有确认不能继续。' }
-        [void](Read-JobsEnterChoiceHost '按回车继续')
+        do {
+            Write-JobsEnterChoiceText '直接按回车继续，Ctrl+C 取消：' -NoNewline -Question
+            $introAnswer = [Console]::ReadLine()
+            if ($null -eq $introAnswer) { throw '输入已结束，已取消。' }
+        } while ($introAnswer.Length -ne 0)
         Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Scripts/SourceTree.psm1') -Force -DisableNameChecking
         Invoke-JobsSourceTreeAction -Action 'run' -Target $Target -Option $Option -Value $Value
     } catch {

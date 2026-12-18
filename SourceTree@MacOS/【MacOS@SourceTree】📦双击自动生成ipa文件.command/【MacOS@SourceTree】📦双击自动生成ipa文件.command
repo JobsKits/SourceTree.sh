@@ -9,7 +9,7 @@
 # 说明：保留原脚本业务逻辑，补齐 README 防误触、彩色日志、zsh 入口、Homebrew 健康自检标准。
 # =====================================================================
 # Sourcetree 自定义动作可能只传脚本名，不传绝对路径；这里兜底找回真实脚本位置。
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
 # >>> Jobs Homebrew regional downloads >>>
 # 仅在已决定下载时查出口。响应只取地区码，不记录 IP。
 jobs_brew_region() {
@@ -1546,32 +1546,21 @@ jobs_brew_stop_failed_install() {
   esac
 }
 # <<< Jobs Homebrew install choice <<<
-jobs_intro_style_base() {
+jobs_intro_style() {
+  setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
     intro_color=1
   fi
-  /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
+  /usr/bin/awk -v color="$intro_color" '
     BEGIN { esc = sprintf("%c", 27) }
     {
       gsub(esc "\\[[0-9;]*m", "")
       gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
       if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
-      numbered = ($0 ~ /^[[:space:]➤ℹ🔹✔⚠]*([0-9]+[、.)）]|[0-9]+️⃣|[-•])/)
-      heading = ($0 ~ /^[[:space:]]*#{1,6}[[:space:]]/ || $0 ~ /[：:][[:space:]]*$/ || $0 ~ /^[[:space:]]*[=━─-]{3}/)
-      title = (!numbered && (role == "title" || heading))
-      if (role == "auto" && !seen && !numbered) title = 1
-      if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc "[0;32m", $0, esc "[0m"
     }
-  '
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
-jobs_intro_style() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_style_base "$@" | jobs_url_stream
+  ' | jobs_url_format "$intro_color" 1
 }
 # 按脚本源码路径和标准目录解析真实入口文件。
 resolve_script_path() {
@@ -1843,18 +1832,10 @@ show_script_intro_and_wait() {
     clear
   fi
 
-  highlight_echo "============================== 脚本内置自述 ==============================" | jobs_intro_style title
   note_echo "脚本名称：${SCRIPT_BASENAME}.command" | jobs_intro_style title
-  note_echo "脚本路径：${SCRIPT_PATH}" | jobs_intro_style body
-  note_echo "运行入口：兼容系统终端双击运行和 Sourcetree 自定义动作运行。" | jobs_intro_style body
   note_echo "核心用途：把与选定工程匹配的现有真机 App，或明确指定的 App，重新封装为 IPA。" | jobs_intro_style body
   warn_echo "影响范围：不执行编译和重签名，不使用其它工程的最新 App；输出独立文件，保留已有 IPA。" | jobs_intro_style body
-  note_echo "环境策略：系统终端保留清屏、彩色输出和回车确认；Sourcetree 瘦身环境自动跳过清屏和等待，并输出纯文本日志。" | jobs_intro_style body | jobs_prompt_filter
-  note_echo "文档关系：同目录 README.md 只作为外部说明文档保留，运行时自述不读取、不拼接、不依赖 README.md。" | jobs_intro_style body
-  warn_echo "继续前请确认 SourceTree 传入路径、当前仓库或拖入路径正确；按 Ctrl+C 可以取消。" | jobs_intro_style body
   gray_echo "日志文件：${LOG_FILE}" | jobs_intro_style body
-  highlight_echo "=======================================================================" | jobs_intro_style title
-  echo "" | jobs_intro_style body
 
   if [[ "${IS_SOURCETREE_RUNTIME:-0}" == "1" ]]; then
     gray_echo "已识别为 Sourcetree 自定义动作，将跳过交互并连续执行。" | jobs_intro_style body
@@ -1864,7 +1845,11 @@ show_script_intro_and_wait() {
     error_echo "当前不是 Sourcetree，且没有可交互输入；请在终端中重新运行。"
     exit 1
   fi
-  read -r "?$(jobs_prompt_render "👉 已阅读脚本内置自述，按回车继续执行；按 Ctrl+C 取消...")" _ || exit 1
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 1
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 执行已经拆分完成的独立业务步骤。
 

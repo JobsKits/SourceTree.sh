@@ -2277,19 +2277,12 @@ error_echo() { log "✖ $1"; }
 # 输出路径和计划等次要信息。
 gray_echo() { log "$1"; }
 # 自述采用红色粗体标题和蓝色常规正文，受限输出降级纯文本。
-jobs_intro_line_base() {
-  local role="$1" message="$2" color='\033[0;34m'
-  [[ "$role" == title ]] && color='\033[1;31m'
-  if [[ "$PLAIN_OUTPUT" == 1 ]]; then
-    print -r -- "$message"
-  else
-    printf '%b%s%b\n' "$color" "$message" '\033[0m'
-  fi
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
 intro_line() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_line_base "$@" | jobs_url_stream
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
+    printf '\033[0;32m%s\033[0m\n' "$2" | jobs_url_format 1 1
+  else
+    print -r -- "$2"
+  fi
 }
 # 只读选项可位于路径前后；其余参数仍按原入口顺序解释。
 parse_script_arguments() {
@@ -2322,7 +2315,7 @@ show_script_intro_and_wait() {
   intro_line title "脚本名称：${SCRIPT_BASENAME}.command"
   intro_line body "1、用途：按项目依赖和明确配置执行 Flutter 代码、资源生成。"
   intro_line body "2、影响：默认拉取依赖并生成文件；不默认 clean 或主动传冲突删除标志；生成器会改写其管理产物，执行前请保存修改。"
-  jobs_prompt_output intro_line body "3、策略：Sourcetree 连续执行；独立终端回车确认；Ctrl+C 取消。"
+  intro_line body "3、策略：Sourcetree 连续执行；独立终端回车确认；Ctrl+C 取消。"
   intro_line body "4、只读：--help 查看参数；--check 检查路径、SDK 和计划，不调用 SDK、不写日志。"
   intro_line body "日志位置：$LOG_FILE"
   intro_line title "=============================================="
@@ -2336,7 +2329,11 @@ show_script_intro_and_wait() {
     error_echo '当前不是 Sourcetree 且没有可交互输入；请在终端运行，或使用 --check。'
     exit 1
   else
-    IFS= read -r "?$(jobs_prompt_render '已了解用途与影响，按回车继续；Ctrl+C 取消：')" _ || exit 1
+    local jobs_intro_reply
+    while true; do
+      IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 1
+      [[ -z "$jobs_intro_reply" ]] && break
+    done
   fi
 }
 # 保留用户 PATH 的选路优先级，仅在当前进程补齐常用工具目录。

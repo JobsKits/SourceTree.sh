@@ -463,14 +463,17 @@ function Merge-JobsWindowsMenu {
 }
 # 先预览再精确写入，备份与安装摘要供冲突检测恢复。
 function Invoke-JobsMenu {
-    Write-JobsEnterChoiceText 'Jobs | 安装 Windows Sourcetree 菜单'
-    Write-JobsEnterChoiceText '影响：仅当前用户 customactions.xml；保留已有标题与未知动作，写前备份。'
-    Write-JobsEnterChoiceText '恢复：本脚本 -Mode Restore；若安装后配置有变化会停止，避免覆盖。Ctrl+C 取消。'
+    Write-JobsEnterChoiceText 'Jobs | 安装 Windows Sourcetree 菜单' -ForegroundColor Green
+    Write-JobsEnterChoiceText '影响：仅当前用户 customactions.xml；保留已有标题与未知动作，写前备份。' -ForegroundColor Green
+    Write-JobsEnterChoiceText '恢复：本脚本 -Mode Restore；若安装后配置有变化会停止，避免覆盖。Ctrl+C 取消。' -ForegroundColor Green
     if([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT){throw '此入口只支持 Windows。'}
     if([Console]::IsInputRedirected){throw '需要交互终端确认。'}
     if ($Mode -ne 'Install') {
-        $answer = Read-JobsEnterChoiceHost '按回车继续；输入其它内容取消'
-        if ($null -eq $answer -or $answer -ne '') { throw '已取消。' }
+        do {
+            Write-JobsEnterChoiceText '直接按回车继续，Ctrl+C 取消：' -NoNewline -Question
+            $introAnswer = [Console]::ReadLine()
+            if ($null -eq $introAnswer) { throw '输入已结束，已取消。' }
+        } while ($introAnswer.Length -ne 0)
     }
     if(-not $ConfigPath){$script:ConfigPath=Join-Path $env:LOCALAPPDATA 'Atlassian/SourceTree/customactions.xml'}
     $config=[IO.Path]::GetFullPath($ConfigPath)

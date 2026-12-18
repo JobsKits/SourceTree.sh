@@ -527,7 +527,7 @@ jobs_terminal_style_bootstrap() {
 jobs_terminal_style_bootstrap "$0" "$@"
 # <<< Jobs terminal style protection v1 <<<
 
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
 # JOBS_INPUT_CHOICE_STYLE_BEGIN
 # 只展示提示选项；不读取答案、不改变默认值、返回码或业务环境。
 # URL仅供显示；纯文本日志传color=0。
@@ -879,32 +879,21 @@ jobs_prompt_tee() {
 }
 # JOBS_INPUT_CHOICE_STYLE_END
 
-jobs_intro_style_base() {
+jobs_intro_style() {
+  setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [[ -t 1 ]] && jobs_prompt_color_ready; then
     intro_color=1
   fi
-  /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
+  /usr/bin/awk -v color="$intro_color" '
     BEGIN { esc = sprintf("%c", 27) }
     {
       gsub(esc "\\[[0-9;]*m", "")
       gsub(/\\(033|e|x1[bB])\[[0-9;]*m/, "")
       if (!color || $0 ~ /^[[:space:]]*$/) { print; next }
-      numbered = ($0 ~ /^[[:space:]➤ℹ🔹✔⚠]*([0-9]+[、.)）]|[0-9]+️⃣|[-•])/)
-      heading = ($0 ~ /^[[:space:]]*#{1,6}[[:space:]]/ || $0 ~ /[：:][[:space:]]*$/ || $0 ~ /^[[:space:]]*[=━─-]{3}/)
-      title = (!numbered && (role == "title" || heading))
-      if (role == "auto" && !seen && !numbered) title = 1
-      if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc "[0;32m", $0, esc "[0m"
     }
-  '
-}
-# 只处理已生成的人类展示文本，保留标题/正文原样式和管道失败状态。
-jobs_intro_style() {
-  setopt LOCAL_OPTIONS PIPE_FAIL
-  jobs_intro_style_base "$@" | jobs_url_stream
+  ' | jobs_url_format "$intro_color" 1
 }
 RAW_SCRIPT_PATH="$0"
 SCRIPT_PATH=""
@@ -1058,23 +1047,11 @@ show_script_intro_and_wait() {
     clear
   fi
 
-  print -r -- "============================== 脚本内置自述 ==============================" | jobs_intro_style title
   print -r -- "脚本名称：${SCRIPT_FILENAME}" | jobs_intro_style title
-  print -r -- "核心用途：递归处理当前仓库管理的子仓，先子仓 commit + push，再处理当前仓库及父仓。" | jobs_intro_style body
-  print -r -- "扫描边界：按 Git 索引中的 gitlink 发现子仓；跳过依赖及构建目录，不扫描上层兄弟仓。" | jobs_intro_style body
-  print -r -- "影响范围：每层会执行 git add -A；无改动时不制造空提交，但仍尝试推送已有提交。" | jobs_intro_style body
-  print -r -- "正常分支：先获取主上游及 GitHub / 码云各推送线路，提交并整合后逐条 push、核验同一提交；冲突时停止。" | jobs_intro_style body
-  print -r -- "分支规则：每仓复用已有本地工作分支；同一 HEAD 推送到两端各自目标分支，不创建或推送辅助本地分支。" | jobs_intro_style body
-  print -r -- "远程改名：支持 Github / 码云及旧名称；各仓本地 remote.<实际名称>.jobsPushBranch 可覆盖固定 gitee 目标。" | jobs_intro_style body
-  print -r -- "网络重试：查询、fetch、push 的短暂传输故障最多尝试 3 次；鉴权、权限和推送拒绝直接停止。" | jobs_intro_style body
-  print -r -- "网络代理：HTTP(S) 优先使用显式 Git / 环境配置，否则临时读取系统手动代理；SSH 沿用原配置。" | jobs_intro_style body
-  print -r -- "游离态策略：只恢复明确的已有本地分支；fetch 后舍弃游离态内容并快进到远端目标，保留忽略文件。" | jobs_intro_style body
-  print -r -- "舍弃确认：输入 YES 前逐项列出游离仓库完整路径、恢复分支和目标提交号。" | jobs_intro_style body
-  print -r -- "停止边界：冲突、未完成操作、恢复目标不明确、fetch 或 push 失败时停止；正常分支的改动保留。" | jobs_intro_style body
-  print -r -- "中断续跑：保留已完成仓库进度；下次可选从中断处继续或从头执行，变化的已完成仓库会重新处理。" | jobs_intro_style body
-  print -r -- "运行策略：Sourcetree 打开独立终端；终端回车确认后执行，实时显示日志，按 Ctrl+C 取消。" | jobs_intro_style body | jobs_prompt_filter
+  print -r -- "按 gitlink 从子仓到当前仓、父仓逐层 git add -A、提交并推送。无改动时仍推送已有提交。" | jobs_intro_style body
+  print -r -- "逐条核验推送结果。HTTP(S) 没有显式代理时可临时使用系统代理，SSH 用原配置。" | jobs_intro_style body
+  print -r -- "游离态仓库单列路径、目标分支和提交，输入 YES 才舍弃本地内容。冲突时停止，保留进度供续跑。" | jobs_intro_style body
   print -r -- "日志文件：${LOG_FILE}" | jobs_intro_style body
-  print -r -- "============================================================================" | jobs_intro_style title
   print "" | jobs_intro_style body
 
   if [[ "$IS_SOURCETREE_RUNTIME" == "1" ]]; then
@@ -1085,7 +1062,11 @@ show_script_intro_and_wait() {
     print -u2 -r -- "当前不是 Sourcetree，且没有可交互输入；请在终端中重新运行。"
     exit 1
   fi
-  read -r "?$(jobs_prompt_render "👉 已了解脚本用途与影响，按回车继续；按 Ctrl+C 取消：")" _ || exit 1
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r "jobs_intro_reply?$(jobs_prompt_render '直接按回车继续，Ctrl+C 取消：')" || exit 1
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 在用户确认后初始化 zsh 选项和本次日志。
 initialize_script_runtime() {

@@ -538,12 +538,24 @@ PASSED=0
 FAILED=0
 
 # 自动回归由显式参数启用，普通双击先说明范围并等待确认。
+jobs_intro_text() {
+  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" && "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
+    printf '\033[0;32m%s\033[0m\n' "$1"
+  else
+    print -r -- "$1"
+  fi
+}
+
 show_script_intro_and_wait() {
-  print -r -- 'CommitReset.Tests.zsh：只在本轮临时仓库执行真实 soft 回退。'
-  print -r -- '不联网；Terminal 转交和选择器由替身验证；Ctrl+C 取消，结束保留日志。'
+  jobs_intro_text 'CommitReset.Tests.zsh：只在本轮临时仓库执行真实 soft 回退。'
+  jobs_intro_text '不联网；Terminal 转交和选择器由替身验证；Ctrl+C 取消，结束保留日志。'
   [[ "${1:-}" != --run ]] || return 0
   [[ -t 0 ]] || { print -u2 -r -- '非交互回归请显式传入 --run。'; exit 1; }
-  read -r '?按回车开始；Ctrl+C 取消：' _ || exit 130
+  local jobs_intro_reply
+  while true; do
+    IFS= read -r 'jobs_intro_reply?直接按回车继续，Ctrl+C 取消：' || exit 130
+    [[ -z "$jobs_intro_reply" ]] && break
+  done
 }
 # 隔离身份、配置、网络协议与 Git 定位变量，避免受用户环境干扰。
 prepare_environment() {

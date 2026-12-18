@@ -347,15 +347,18 @@ function Write-JobsExtractorMessage {
 }
 
 function Show-JobsExtractorIntro {
-    Write-JobsEnterChoiceText 'Jobs · 提取 Flutter 第三方依赖' -ForegroundColor Red
-    Write-JobsEnterChoiceText '1、读取所选项目的 pubspec.lock 与 .dart_tool/package_config.json，复制直接、间接和开发用第三方 Pub 源码及许可证。' -ForegroundColor Blue
-    Write-JobsEnterChoiceText '2、输入或拖入输出父目录，直接回车采用系统桌面；每次生成新的独立目录，不覆盖已有结果。' -ForegroundColor Blue
-    Write-JobsEnterChoiceText '3、只读取项目及已下载依赖；不联网、不自动 pub get、不改代理或 Flutter SDK。缺少解析记录或缓存时停止。' -ForegroundColor Blue
-    Write-JobsEnterChoiceText '4、不包含 Flutter/Dart SDK、原生 CocoaPods/Gradle 依赖；复制不是离线构建配置。日志在本功能安装目录的 logs 中。' -ForegroundColor Blue
-    Write-JobsEnterChoiceText '按 Ctrl+C 取消。'
-    $answer = Read-JobsEnterChoiceHost '已了解用途与影响，按回车继续；任意非空输入取消'
-    if ($null -eq $answer) { throw '输入已关闭，操作取消。' }
-    return $answer.Length -eq 0
+    Write-JobsEnterChoiceText 'Jobs · 提取 Flutter 第三方依赖' -ForegroundColor Green
+    Write-JobsEnterChoiceText '1、读取所选项目的 pubspec.lock 与 .dart_tool/package_config.json，复制直接、间接和开发用第三方 Pub 源码及许可证。' -ForegroundColor Green
+    Write-JobsEnterChoiceText '2、输入或拖入输出父目录，直接回车采用系统桌面；每次生成新的独立目录，不覆盖已有结果。' -ForegroundColor Green
+    Write-JobsEnterChoiceText '3、只读取项目及已下载依赖；不联网、不自动 pub get、不改代理或 Flutter SDK。缺少解析记录或缓存时停止。' -ForegroundColor Green
+    Write-JobsEnterChoiceText '4、不包含 Flutter/Dart SDK、原生 CocoaPods/Gradle 依赖；复制不是离线构建配置。日志在本功能安装目录的 logs 中。' -ForegroundColor Green
+    Write-JobsEnterChoiceText '按 Ctrl+C 取消。' -ForegroundColor Green
+    do {
+        Write-JobsEnterChoiceText '直接按回车继续，Ctrl+C 取消：' -NoNewline -Question
+        $introAnswer = [Console]::ReadLine()
+        if ($null -eq $introAnswer) { throw '输入已结束，已取消。' }
+    } while ($introAnswer.Length -ne 0)
+    return $true
 }
 
 function ConvertFrom-JobsExtractorPathInput {

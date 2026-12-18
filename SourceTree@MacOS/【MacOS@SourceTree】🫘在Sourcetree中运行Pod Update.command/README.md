@@ -24,7 +24,7 @@
 
 仓库动作必须传入一个目录，且该目录包含 `Podfile`。CocoaPods 按该文件的版本约束重新解析全部依赖，可能更新 `Pods`、`Podfile.lock` 和 Xcode 工作区，也会按项目配置执行 Podfile 钩子。需要先确认再更新时，从菜单选择「🫘Pod_Update@终端」。
 
-也可以从 Terminal 独立运行下列命令。显示自述后直接按回车开始更新。非空输入、输入结束或 Ctrl+C 取消。
+也可以从 Terminal 独立运行下列命令。显示自述后直接按回车开始更新。非空输入会重新提示，输入结束或 Ctrl+C 取消。
 
 ```shell
 /bin/zsh './【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command' '/项目目录'

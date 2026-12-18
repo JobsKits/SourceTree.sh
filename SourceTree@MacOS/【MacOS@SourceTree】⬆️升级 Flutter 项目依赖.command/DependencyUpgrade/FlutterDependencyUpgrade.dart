@@ -651,34 +651,43 @@ Future<int> upgrade(List<String> args) async {
     for (final group in selected)
       ...planned.where((step) => step.group == group),
   ];
-  stdout.writeln('Flutter 项目依赖升级\n工程 $root');
-  stdout.writeln('将按下列清单和包管理器规则解析版本，可能写入声明、锁文件和依赖缓存。');
+  final env = Platform.environment;
+  final term = env['TERM'] ?? '';
+  final color =
+      stdout.hasTerminal &&
+      stdout.supportsAnsiEscapes &&
+      term.isNotEmpty &&
+      term != 'dumb' &&
+      !env.containsKey('NO_COLOR') &&
+      env['PLAIN_OUTPUT'] != '1' &&
+      env['IS_SOURCETREE_RUNTIME'] != '1';
+
+  void writeIntro(String text) {
+    stdout.writeln(color ? '\x1b[0;32m$text\x1b[0m' : text);
+  }
+
+  writeIntro('Flutter 项目依赖升级 · $root');
+  writeIntro('按下列计划更新依赖，可能写入声明、锁文件和缓存。');
   for (final step in steps) {
     final status = step.skip == null ? '执行' : '跳过';
-    stdout.writeln('  [$status] ${step.title} · ${step.directory}');
-    if (step.skip != null) stdout.writeln('    ${step.skip}');
+    writeIntro('  [$status] ${step.title} · ${step.directory}');
+    if (step.skip != null) writeIntro('    ${step.skip}');
   }
   if (steps.any((step) => step.skip == null)) {
     if (!stdin.hasTerminal) {
       stderr.writeln('依赖升级需要交互终端确认。');
       return 2;
     }
-    const prompt = '直接回车开始升级，输入其它内容后回车或 Ctrl+C 取消 > ';
-    final env = Platform.environment;
-    final term = env['TERM'] ?? '';
-    final color =
-        stdout.hasTerminal &&
-        stdout.supportsAnsiEscapes &&
-        term.isNotEmpty &&
-        term != 'dumb' &&
-        !env.containsKey('NO_COLOR') &&
-        env['PLAIN_OUTPUT'] != '1' &&
-        env['IS_SOURCETREE_RUNTIME'] != '1';
-    stdout.write(color ? '\x1b[1;31m$prompt\x1b[0m' : prompt);
-    await stdout.flush();
-    if (stdin.readLineSync() != '') {
-      stdout.writeln('已取消依赖升级。');
-      return 0;
+    const prompt = '直接按回车开始升级，Ctrl+C 取消 > ';
+    while (true) {
+      stdout.write(color ? '\x1b[1;31m$prompt\x1b[0m' : prompt);
+      await stdout.flush();
+      final answer = stdin.readLineSync();
+      if (answer == null) {
+        stdout.writeln('已取消依赖升级。');
+        return 0;
+      }
+      if (answer.isEmpty) break;
     }
   }
 

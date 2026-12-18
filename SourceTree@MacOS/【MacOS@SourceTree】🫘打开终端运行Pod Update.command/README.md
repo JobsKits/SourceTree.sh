@@ -25,7 +25,7 @@
 - Sourcetree 仓库自定义动作选「🫘Pod_Update@终端」。动作把 `$REPO` 交给一个独立 Terminal 会话，启动器输出终端启动结果。
 - 需要在 Sourcetree 内直接执行时，选择「🫘Pod_Update@Sourcetree」。进度和结果留在应用动作窗口。[Sourcetree 内运行说明](<../【MacOS%40SourceTree】🫘在Sourcetree中运行Pod Update.command/README.md>)。
 - 也可以直接从 Terminal 运行以下命令。目录省略时依次使用 `SOURCETREE_REPO_PATH`、`REPO` 和当前目录。传入现有文件时使用其父目录。目标目录必须有 `Podfile`，只处理该目录。
-- 终端显示项目目录后，直接按回车开始更新。非空输入、输入结束或 Ctrl+C 取消。
+- 终端显示项目目录后，直接按回车开始更新。非空输入会重新提示，输入结束或 Ctrl+C 取消。
 
 ```shell
 /bin/zsh './【MacOS@SourceTree】🫘打开终端运行Pod Update.command' '/项目目录'

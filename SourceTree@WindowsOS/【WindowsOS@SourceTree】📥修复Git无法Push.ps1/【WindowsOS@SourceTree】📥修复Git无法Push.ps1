@@ -455,8 +455,7 @@ function Show-JobsPushEntryIntro {
     $plain = $SourceTree -or [Console]::IsOutputRedirected -or [Environment]::GetEnvironmentVariable('NO_COLOR') -or $env:TERM -eq 'dumb'
     for ($i=0;$i -lt $lines.Count;$i++) {
         if ($plain) { Write-JobsEnterChoiceText $lines[$i] }
-        elseif ($i -eq 0) { Write-JobsEnterChoiceText $lines[$i] -ForegroundColor Red }
-        else { Write-JobsEnterChoiceText $lines[$i] -ForegroundColor Blue }
+        else { Write-JobsEnterChoiceText $lines[$i] -ForegroundColor Green }
     }
 }
 # 承接确认、参数和失败状态，结束时保留终端结果。
@@ -473,7 +472,11 @@ function Invoke-JobsPushEntry {
             return 0
         }
         if ([Console]::IsInputRedirected) { throw '需要可交互终端进行确认；没有确认不继续。' }
-        [void](Read-JobsEnterChoiceHost '按回车确认以上范围并继续；Ctrl+C 取消')
+        do {
+            Write-JobsEnterChoiceText '直接按回车继续，Ctrl+C 取消：' -NoNewline -Question
+            $introAnswer = [Console]::ReadLine()
+            if ($null -eq $introAnswer) { throw '输入已结束，已取消。' }
+        } while ($introAnswer.Length -ne 0)
         Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Scripts/SourceTree.psm1') -Force -DisableNameChecking
         Invoke-JobsSourceTreeAction -Action 'push-repair' -Target $Target -Option $Option -Value $Value -Diagnose:$Diagnose
     } catch {
