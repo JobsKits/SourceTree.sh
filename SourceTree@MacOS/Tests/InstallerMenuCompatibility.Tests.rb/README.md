@@ -34,6 +34,8 @@ ruby "./InstallerMenuCompatibility.Tests.rb"
 
 测试只操作用例声明的夹具，输出通过／失败／跳过和相关证据；失败返回非零状态。CocoaPods 用例验证旧模板和用户配置能够补齐缺少的 Pod Update 动作、统一四个标题及顺序、保留快捷键和窗口设置。重复安装结果应与上次一致。
 
+Flutter 一键配置用例核对旧菜单补项、安装顺序和重装保留已有设置，使用临时宿主及命令替身验证只读检查、含中文和保留字符的工程路径，以及清单异常、功能停用和宿主缺失时停止。
+
 [返回上级说明](../README.md)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

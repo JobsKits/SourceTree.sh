@@ -2,7 +2,16 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、执行流程](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -10,7 +19,7 @@
 
 在 Sourcetree 选中仓库，打开「自定义操作 → ⬆️ 升级 Flutter 项目依赖」。安装参数为 `$REPO --sourcetree`。
 
-## 一、执行流程
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行流程</span><!-- jobs-toc:heading-end -->
 
 1. 只检查所选目录自己的 `pubspec.yaml`。必须在 `dependencies.flutter.sdk` 声明 `flutter`。普通 Git 仓库、纯 Dart 工程或只在子目录包含 Flutter 的仓库直接跳过。
 2. 符合条件时打开一个 Terminal 会话，复用工程绑定 FVM SDK，或复用当前可用的 Flutter。终端再次检查项目并显示所有适用依赖。

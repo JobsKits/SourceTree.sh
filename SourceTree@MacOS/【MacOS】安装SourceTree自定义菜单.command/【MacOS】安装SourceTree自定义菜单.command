@@ -2368,6 +2368,14 @@ function run(argv) {
   var pushRepairScriptPath = argv[3] + '/SourceTree@MacOS/' + pushRepairScriptName + '/' + pushRepairScriptName;
   var pushRepairDefault = { target: pushRepairScriptPath, params: '$REPO', name: '📥修复Git无法Push（终端）', repoAction: true, fileAction: false, separateWindow: false, showFullOutput: true, logAction: false, shortcutKeyCode: -1, shortcutKeyModifiers: 0, shortcutKeyDisplay: '' };
   if (!templates.some(function(item) { return canonical(item.target) === pushRepairScriptPath; })) templates.push(pushRepairDefault);
+  var flutterSetupScriptName = '【MacOS@SourceTree】🚀一键配置Flutter项目.command';
+  var flutterSetupPath = runtimeRoot + '/SourceTree@MacOS/' + flutterSetupScriptName + '/' + flutterSetupScriptName;
+  var flutterSetup = templates.find(function(item) { return canonical(item.target) === flutterSetupPath; });
+  if (!flutterSetup) {
+    flutterSetup = { target: flutterSetupPath, name: '🚀 一键配置 Flutter 项目', separateWindow: false, showFullOutput: true, logAction: false, shortcutKeyCode: -1, shortcutKeyModifiers: 0, shortcutKeyDisplay: '' };
+    templates.push(flutterSetup);
+  }
+  Object.assign(flutterSetup, { params: '$REPO', repoAction: true, fileAction: false });
   var flutterUpgradeScriptName = '【MacOS@SourceTree】⬆️升级 Flutter 项目依赖.command';
   var flutterUpgradeScriptPath = runtimeRoot + '/SourceTree@MacOS/' + flutterUpgradeScriptName + '/' + flutterUpgradeScriptName;
   var flutterUpgradeDefault = { target: flutterUpgradeScriptPath, params: '$REPO --sourcetree', name: '⬆️ 升级 Flutter 项目依赖', repoAction: true, fileAction: false, separateWindow: false, showFullOutput: true, logAction: false, shortcutKeyCode: -1, shortcutKeyModifiers: 0, shortcutKeyDisplay: '' };
@@ -2472,6 +2480,7 @@ function run(argv) {
     '【MacOS@SourceTree】用VSCode打开.command',
     '【MacOS@SourceTree】用VSCode打开@openjdk64-17.0.16.command',
     '【MacOS@SourceTree】用终端打开.command',
+    flutterSetupScriptName,
     '【MacOS@SourceTree】🐦打开：运行Flutter项目.command',
     '【MacOS@SourceTree】🌍打开远程仓库地址.command',
     // Git 与地址：获取、拉取、推送、回退。

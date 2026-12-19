@@ -402,6 +402,44 @@ function Confirm-JobsDanger {
     $answer = Read-JobsEnterChoiceHost '输入全大写 YES（区分大小写） 执行；回车或其它输入取消'
     if ($answer -cne 'YES') { throw '已取消，未执行此危险操作。' }
 }
+# 只从资源管理器登记的 Jobs 宿主定位发布目录，兼容默认安装和本地构建。
+function Get-JobsFlutterSetupRelease {
+    $key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{55C8C7A9-8625-4AF0-8598-DFA975064F0C}'
+    $owner = [Microsoft.Win32.Registry]::GetValue($key, 'JobsOwner', $null)
+    $dll = [Microsoft.Win32.Registry]::GetValue($key + '\InprocServer32', '', $null)
+    if ($owner -cne 'Jobs.WindowsExtension.v1' -or
+        $dll -notmatch '^[A-Za-z]:\\.+\\extensions\\flutter-tools\\releases\\[^\\]+\\bin\\JobsFlutterToolsContextMenu\.dll$' -or
+        -not [IO.File]::Exists($dll)) {
+        throw '请先通过 Jobs 右键菜单管理面板安装 Flutter 开发工具并勾选「一键配置 Flutter 项目」。'
+    }
+    return [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($dll))
+}
+# 核对当前发布版本和启用清单后，再把工程路径作为单独实参交给同一配置面板。
+function Open-JobsFlutterSetup {
+    param([string]$Project)
+    $runner = Import-Module (Join-Path $PSScriptRoot 'Features/JobsFlutterRunner/Scripts/Action.psm1') -Force -PassThru -DisableNameChecking
+    & $runner { param($p) Assert-JobsFlutterProject $p } $Project
+    $release = Get-JobsFlutterSetupRelease
+    $root = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($release))
+    $entry = Join-Path $release 'Scripts/OpenCmd.ps1'
+    $state = Join-Path $root 'menu-state.txt'
+    & $runner {
+        param($entry, $state)
+        [void](Assert-JobsRunnerDirectory ([IO.Path]::GetDirectoryName($entry)))
+        Assert-JobsRunnerPlainFile $state
+        Assert-JobsRunnerPlainFile $entry
+        Assert-JobsRunnerPlainFile (Join-Path ([IO.Path]::GetDirectoryName($entry)) 'ProjectSetupDashboard.ps1')
+    } $entry $state
+    $menu = [IO.File]::ReadAllLines($state)
+    if ($menu.Count -lt 3 -or $menu[0] -cne 'JobsFlutterTools-v1' -or $menu[1] -ne $release -or
+        'project-setup' -cnotin $menu) {
+        throw '当前 Flutter 右键工具未启用一键配置或发布目录失效，请在 Jobs 管理面板更新该功能。'
+    }
+    Write-JobsStatus "一键配置入口：$entry"
+    & $entry -Target $Project -Action 'project-setup'
+    if (-not $?) { throw '启动 Flutter 配置窗口失败。' }
+    Write-JobsStatus '已转交 Flutter 项目配置窗口，请在窗口中选择平台并核对执行结果。'
+}
 # 复用随包携带的 Windows 业务模块，不要求安装右键扩展。
 function Invoke-JobsFeatureModule {
     param([string]$Name,[string]$Target,[string]$Kind)
@@ -1344,6 +1382,7 @@ function Invoke-JobsSourceTreeAction {
         'android' { Invoke-JobsFeatureModule 'JobsFlutterPackager' $dir 'android' }
         'ohos' { Invoke-JobsFeatureModule 'JobsFlutterPackager' $dir 'ohos' }
         'pubget' { Invoke-JobsFlutterPubGet $dir }
+        'project-setup' { Open-JobsFlutterSetup $dir }
         'run' {
             $runnerPath = Join-Path $PSScriptRoot 'Features/JobsFlutterRunner/Scripts/Action.psm1'
             $runner = Import-Module $runnerPath -Force -PassThru -DisableNameChecking

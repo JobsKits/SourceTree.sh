@@ -17,7 +17,9 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-`SourceTree.psm1` 分发 28 项业务（按 `../actions.json` 登记计，2026-10-28）；`Features/` 携带五套 Windows Flutter 模块（体检、生成、依赖收集、打包和运行设备选择），由本仓独立日志适配。原模块来源为本工作区 `OS@Extension/WindowsOS@Extension`，只复制 Jobs 自维护源码，后续在此独立携带。
+`SourceTree.psm1` 分发 30 项业务（按 `../actions.json` 登记计）；`Features/` 携带五套 Windows Flutter 模块（体检、生成、依赖收集、打包和运行设备选择），由本仓独立日志适配。原模块来源为本工作区 `OS@Extension/WindowsOS@Extension`，只复制 Jobs 自维护源码，后续在此独立携带。
+
+[`project-setup`](<../【WindowsOS@SourceTree】🚀一键配置Flutter项目.ps1/README.md>) 通过当前用户的 Jobs Flutter 扩展注册路径和动作清单打开配置窗口，支持默认安装和本地构建。未安装或未启用时停止，不替用户安装扩展。
 
 远程复制与打开共用全部 fetch/push 地址的原值去重、脱敏展示、单地址直达和多地址独立终端 fzf。只在缺失分支检查 WinGet、确认后用户范围安装/修复一次并复检；不在 Sourcetree 动作进程内等待输入。远程动作隔离继承的 Git 仓库寻址变量并恢复，防止读取其他仓库；浏览器只接收安全转换后的 HTTP(S) 地址。功能说明见[复制](../【WindowsOS@SourceTree】🌐获取远程仓库地址.ps1/README.md)与[打开](../【WindowsOS@SourceTree】🌍打开远程仓库地址.ps1/README.md)。
 

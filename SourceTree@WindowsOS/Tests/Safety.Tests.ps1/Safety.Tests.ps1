@@ -455,6 +455,7 @@ try{
     foreach($wrapper in $wrappers){
         $text=[IO.File]::ReadAllText($wrapper.FullName)
         $entryPattern='"%~dp0'+[regex]::Escape($wrapper.BaseName+'.ps1')+'" %\*'
+        if($wrapper.BaseName -ceq '【WindowsOS@SourceTree】🚀一键配置Flutter项目'){ $entryPattern='"%~dpn0\.ps1" %\*' }
         Assert-Check ($text -match $entryPattern) ('保留脚本相对路径与参数 '+$wrapper.Name)
         Assert-Check ($text -match '(?m)^if "%~1"=="" if not "%JOBS_EXIT%"=="0" pause\r?$') ('有参失败不等待输入 '+$wrapper.Name)
         Assert-Check ($text -match '(?m)^(?:call :__JobsTerminalStyleStop & )?exit /b %JOBS_EXIT%\r?$') ('保留退出码 '+$wrapper.Name)

@@ -33,23 +33,24 @@
   - [⬆️ 升级 Flutter 项目依赖](#jobs-toc-heading-24)
   - [【MacOS@SourceTree】🐦Flutter重新拉取第三方依赖.command](#jobs-toc-heading-25)
   - [【MacOS@SourceTree】🐦Flutter项目体检.command](#jobs-toc-heading-26)
-  - [【MacOS@SourceTree】🐦打开：运行Flutter项目.command](#jobs-toc-heading-27)
-  - [【MacOS@SourceTree】📘用Typora打开蓝皮书.command](#jobs-toc-heading-28)
-  - [【MacOS@SourceTree】📥修复Git无法Commit.command](#jobs-toc-heading-29)
-  - [【MacOS@SourceTree】📥修复Git无法Fetch.command](#jobs-toc-heading-30)
-  - [【MacOS@SourceTree】📥修复Git无法Push.command](#jobs-toc-heading-31)
-  - [【MacOS@SourceTree】📦双击打包Flutter.android.command](#jobs-toc-heading-32)
-  - [【MacOS@SourceTree】📦双击打包Flutter.iOS.command](#jobs-toc-heading-33)
-  - [【MacOS@SourceTree】📦双击打包Flutter.ohos.command](#jobs-toc-heading-34)
-  - [【MacOS@SourceTree】📦双击自动生成ipa文件.command](#jobs-toc-heading-35)
-  - [【MacOS@SourceTree】🚀逐层空白提交并Push.command](#jobs-toc-heading-36)
-  - [【MacOS@SourceTree】🪄配置并运行Magic Resume.command](#jobs-toc-heading-37)
-  - [【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command](#jobs-toc-heading-38)
-  - [【MacOS@SourceTree】🫘打开终端运行Pod Install.command](#jobs-toc-heading-39)
-  - [【MacOS@SourceTree】🫘打开终端运行Pod Update.command](#jobs-toc-heading-40)
-  - [【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command](#jobs-toc-heading-41)
-  - [【MacOS】安装SourceTree自定义菜单.command](#jobs-toc-heading-42)
-- [三、验证边界](#jobs-toc-heading-43)
+  - [【MacOS@SourceTree】🚀一键配置Flutter项目.command](#jobs-toc-heading-27)
+  - [【MacOS@SourceTree】🐦打开：运行Flutter项目.command](#jobs-toc-heading-28)
+  - [【MacOS@SourceTree】📘用Typora打开蓝皮书.command](#jobs-toc-heading-29)
+  - [【MacOS@SourceTree】📥修复Git无法Commit.command](#jobs-toc-heading-30)
+  - [【MacOS@SourceTree】📥修复Git无法Fetch.command](#jobs-toc-heading-31)
+  - [【MacOS@SourceTree】📥修复Git无法Push.command](#jobs-toc-heading-32)
+  - [【MacOS@SourceTree】📦双击打包Flutter.android.command](#jobs-toc-heading-33)
+  - [【MacOS@SourceTree】📦双击打包Flutter.iOS.command](#jobs-toc-heading-34)
+  - [【MacOS@SourceTree】📦双击打包Flutter.ohos.command](#jobs-toc-heading-35)
+  - [【MacOS@SourceTree】📦双击自动生成ipa文件.command](#jobs-toc-heading-36)
+  - [【MacOS@SourceTree】🚀逐层空白提交并Push.command](#jobs-toc-heading-37)
+  - [【MacOS@SourceTree】🪄配置并运行Magic Resume.command](#jobs-toc-heading-38)
+  - [【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command](#jobs-toc-heading-39)
+  - [【MacOS@SourceTree】🫘打开终端运行Pod Install.command](#jobs-toc-heading-40)
+  - [【MacOS@SourceTree】🫘打开终端运行Pod Update.command](#jobs-toc-heading-41)
+  - [【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command](#jobs-toc-heading-42)
+  - [【MacOS】安装SourceTree自定义菜单.command](#jobs-toc-heading-43)
+- [三、验证边界](#jobs-toc-heading-44)
 
 </details>
 <!-- jobs-toc:end -->
@@ -58,7 +59,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-本目录有 38 个原生 `/bin/zsh` 用户入口，包括 35 个仓库动作和菜单安装、下载配置、运行授权三个独立终端入口（按当前动作包主入口与 `actions.plist` 模板计数，2026-11-24）。各包保留同名主脚本、README 与随包资源，能力以当前工作树源码为准。
+本目录有 40 个原生 `/bin/zsh` 用户入口，包括 37 个仓库动作和菜单安装、下载配置、运行授权三个独立终端入口（按当前动作包主入口与 `actions.plist` 模板计数）。各包保留同名主脚本、README 与随包资源，能力以当前工作树源码为准。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与目录 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
@@ -279,7 +280,15 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
   - 兼容显式 `pub-get` 和 `clean-get`；后者须在终端输入 `YES` 才清理缓存。
 - 输出诊断与日志；已声明 FVM 的工程不静默切换到全局 SDK。
 
-### <span id="jobs-toc-heading-27" data-jobs-toc="v2">[【MacOS@SourceTree】🐦打开：运行Flutter项目.command](<./【MacOS@SourceTree】🐦打开：运行Flutter项目.command/【MacOS@SourceTree】🐦打开：运行Flutter项目.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-27" data-jobs-toc="v2">[【MacOS@SourceTree】🚀一键配置Flutter项目.command](<./【MacOS@SourceTree】🚀一键配置Flutter项目.command/【MacOS@SourceTree】🚀一键配置Flutter项目.command>)</span><!-- jobs-toc:heading-end -->
+
+> **目的：** 从 Sourcetree 直接打开 Finder 的「Flutter 项目配置」窗口。
+
+- 核对所选仓库根目录的 Flutter SDK 声明和本机已启用的配置工具。
+- 将工程路径交给配置窗口。选择平台并确认后准备 SDK 和依赖，进度见窗口内终端。
+- 使用 `--check` 只读检查宿主和请求。详见[配置入口说明](<./【MacOS@SourceTree】🚀一键配置Flutter项目.command/README.md>)。
+
+### <span id="jobs-toc-heading-28" data-jobs-toc="v2">[【MacOS@SourceTree】🐦打开：运行Flutter项目.command](<./【MacOS@SourceTree】🐦打开：运行Flutter项目.command/【MacOS@SourceTree】🐦打开：运行Flutter项目.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 将 Flutter 运行交给目标工程的 Terminal 流程。
 
@@ -288,7 +297,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
   - 如果没有 setup.command，使用同动作目录随包运行器选择设备；iOS / Android 均可启动已有模拟器，缺失时选择型号和系统镜像初始化，确认下载与创建。
 - 在新终端查看设备等待、依赖和运行结果。
 
-### <span id="jobs-toc-heading-28" data-jobs-toc="v2">[【MacOS@SourceTree】📘用Typora打开蓝皮书.command](<./【MacOS@SourceTree】📘用Typora打开蓝皮书.command/【MacOS@SourceTree】📘用Typora打开蓝皮书.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-29" data-jobs-toc="v2">[【MacOS@SourceTree】📘用Typora打开蓝皮书.command](<./【MacOS@SourceTree】📘用Typora打开蓝皮书.command/【MacOS@SourceTree】📘用Typora打开蓝皮书.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 用 Typora 打开明确选定的项目或文档。
 
@@ -297,7 +306,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 调用应用打开目标并保留真实退出状态。
   - 如果工具不存在，打开官方下载页并报告需要安装，不把浏览器打开当成工程已打开。
 
-### <span id="jobs-toc-heading-29" data-jobs-toc="v2">[【MacOS@SourceTree】📥修复Git无法Commit.command](<./【MacOS@SourceTree】📥修复Git无法Commit.command/【MacOS@SourceTree】📥修复Git无法Commit.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-30" data-jobs-toc="v2">[【MacOS@SourceTree】📥修复Git无法Commit.command](<./【MacOS@SourceTree】📥修复Git无法Commit.command/【MacOS@SourceTree】📥修复Git无法Commit.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 按故障场景修复阻止本地 Commit 的元数据问题。
 
@@ -308,7 +317,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
   - 子模块缺失时可能联网初始化；已有子仓的真实修改保留，归属或安全前提不明时停止。
 - 输出修复和复验结果，不替用户创建提交或推送。
 
-### <span id="jobs-toc-heading-30" data-jobs-toc="v2">[【MacOS@SourceTree】📥修复Git无法Fetch.command](<./【MacOS@SourceTree】📥修复Git无法Fetch.command/【MacOS@SourceTree】📥修复Git无法Fetch.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-31" data-jobs-toc="v2">[【MacOS@SourceTree】📥修复Git无法Fetch.command](<./【MacOS@SourceTree】📥修复Git无法Fetch.command/【MacOS@SourceTree】📥修复Git无法Fetch.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 定位并修复可安全处理的远端跟踪引用故障。
 
@@ -316,7 +325,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 根据错误定位实际阻塞引用，先备份再处理允许修复的项。
 - 每处理一项立即重新 Fetch；成功即停止，仍失败则保留日志；工作区、索引及本地分支指向保留。
 
-### <span id="jobs-toc-heading-31" data-jobs-toc="v2">[【MacOS@SourceTree】📥修复Git无法Push.command](<./【MacOS@SourceTree】📥修复Git无法Push.command/【MacOS@SourceTree】📥修复Git无法Push.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-32" data-jobs-toc="v2">[【MacOS@SourceTree】📥修复Git无法Push.command](<./【MacOS@SourceTree】📥修复Git无法Push.command/【MacOS@SourceTree】📥修复Git无法Push.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 为当前仓库提供通用 Push 故障诊断、安全整合与普通推送核验。
 
@@ -325,7 +334,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 普通推送后读取服务端 OID；只有与本地 HEAD 完全一致才完成。网络／远端并发有限重试；鉴权、权限、保护、LFS、配额、hook、冲突分类停止并指向处理方式。
 - 完整参数、P01–P25／P99 场景与恢复见[同名 README](<./【MacOS@SourceTree】📥修复Git无法Push.command/README.md>)；不递归父子仓、不自动暂存、不强推、不改代理。
 
-### <span id="jobs-toc-heading-32" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击打包Flutter.android.command](<./【MacOS@SourceTree】📦双击打包Flutter.android.command/【MacOS@SourceTree】📦双击打包Flutter.android.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-33" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击打包Flutter.android.command](<./【MacOS@SourceTree】📦双击打包Flutter.android.command/【MacOS@SourceTree】📦双击打包Flutter.android.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 构建选定 Flutter 工程的 APK 或 AAB。
 
@@ -333,7 +342,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 按所选模式处理依赖并执行 APK、AAB 或两种构建。
 - 核验输出，显示产物与实时日志；构建失败返回非零状态。
 
-### <span id="jobs-toc-heading-33" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击打包Flutter.iOS.command](<./【MacOS@SourceTree】📦双击打包Flutter.iOS.command/【MacOS@SourceTree】📦双击打包Flutter.iOS.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-34" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击打包Flutter.iOS.command](<./【MacOS@SourceTree】📦双击打包Flutter.iOS.command/【MacOS@SourceTree】📦双击打包Flutter.iOS.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 执行 Flutter iOS 归档并导出 IPA。
 
@@ -341,7 +350,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 按所选配置执行 flutter build ipa。
 - 核验 IPA；仅产生 xcarchive 时明确提示后续导出要求。
 
-### <span id="jobs-toc-heading-34" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击打包Flutter.ohos.command](./【MacOS@SourceTree】📦双击打包Flutter.ohos.command/【MacOS@SourceTree】📦双击打包Flutter.ohos.command)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-35" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击打包Flutter.ohos.command](./【MacOS@SourceTree】📦双击打包Flutter.ohos.command/【MacOS@SourceTree】📦双击打包Flutter.ohos.command)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 为已适配鸿蒙的 Flutter 工程一次生成 HAP 安装模块和 APP 发布包。
 
@@ -349,7 +358,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 默认依次执行 release HAP、APP 构建；Sourcetree 参数固定 `$REPO --target all --mode release`，CLI 兼容显式单包和 debug / profile 模式。任一步失败或缺少对应非空产物返回非零状态，保留已经生成的包。
 - 核对非空产物并显示路径与日志；允许增量复用已有产物，签名与上架配置按工程实际设置，详见 [打包 README](./【MacOS@SourceTree】📦双击打包Flutter.ohos.command/README.md)。
 
-### <span id="jobs-toc-heading-35" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击自动生成ipa文件.command](<./【MacOS@SourceTree】📦双击自动生成ipa文件.command/【MacOS@SourceTree】📦双击自动生成ipa文件.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-36" data-jobs-toc="v2">[【MacOS@SourceTree】📦双击自动生成ipa文件.command](<./【MacOS@SourceTree】📦双击自动生成ipa文件.command/【MacOS@SourceTree】📦双击自动生成ipa文件.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 把明确选定的现有真机 App 重新封装成 IPA。
 
@@ -357,7 +366,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 在独立临时 Payload 中复制 App 并压缩。
 - 验证输出并移动到指定目录，不执行构建、重签名或 App Store 导出。
 
-### <span id="jobs-toc-heading-36" data-jobs-toc="v2">[【MacOS@SourceTree】🚀逐层空白提交并Push.command](<./【MacOS@SourceTree】🚀逐层空白提交并Push.command/【MacOS@SourceTree】🚀逐层空白提交并Push.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-37" data-jobs-toc="v2">[【MacOS@SourceTree】🚀逐层空白提交并Push.command](<./【MacOS@SourceTree】🚀逐层空白提交并Push.command/【MacOS@SourceTree】🚀逐层空白提交并Push.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 按子仓到父仓顺序提交并同步已配置远端。
 
@@ -370,7 +379,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
   - 只复用已有本地分支；整合冲突或目标线路失败时停止，保留现场，不强推。
 - 整合全部目标线路，再将同一最终 HEAD 逐条推送并核验，随后处理父仓指针。
 
-### <span id="jobs-toc-heading-37" data-jobs-toc="v2">[【MacOS@SourceTree】🪄配置并运行Magic Resume.command](<./【MacOS@SourceTree】🪄配置并运行Magic Resume.command/【MacOS@SourceTree】🪄配置并运行Magic Resume.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-38" data-jobs-toc="v2">[【MacOS@SourceTree】🪄配置并运行Magic Resume.command](<./【MacOS@SourceTree】🪄配置并运行Magic Resume.command/【MacOS@SourceTree】🪄配置并运行Magic Resume.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 准备并后台运行匹配的 Magic Resume 项目。
 
@@ -378,7 +387,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 检查项目工具并执行 pnpm install。
 - 核对端口后后台启动 pnpm dev，服务就绪再打开网页，日志与 PID 留存。
 
-### <span id="jobs-toc-heading-38" data-jobs-toc="v2">[【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command](<./【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command/【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-39" data-jobs-toc="v2">[【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command](<./【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command/【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 在指定 Podfile 目录执行受控的 Pod 安装。
 
@@ -386,7 +395,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 检查参数、单目录边界与 Podfile。
 - 默认执行纯净模式 `pod install --no-repo-update`，动作窗口和日志使用纯文本，保留完成、跳过、失败标识与退出码。
 
-### <span id="jobs-toc-heading-39" data-jobs-toc="v2">[【MacOS@SourceTree】🫘打开终端运行Pod Install.command](<./【MacOS@SourceTree】🫘打开终端运行Pod Install.command/【MacOS@SourceTree】🫘打开终端运行Pod Install.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-40" data-jobs-toc="v2">[【MacOS@SourceTree】🫘打开终端运行Pod Install.command](<./【MacOS@SourceTree】🫘打开终端运行Pod Install.command/【MacOS@SourceTree】🫘打开终端运行Pod Install.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 把 Pod Install 交给独立 Terminal 执行。
 
@@ -394,7 +403,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 通过 AppleScript 打开终端并传入明确目录。
 - 在新终端按回车确认安装，完成、跳过和失败分别用绿、黄、红显示。启动器成功仅代表已转交。
 
-### <span id="jobs-toc-heading-40" data-jobs-toc="v2">[【MacOS@SourceTree】🫘打开终端运行Pod Update.command](<./【MacOS@SourceTree】🫘打开终端运行Pod Update.command/【MacOS@SourceTree】🫘打开终端运行Pod Update.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-41" data-jobs-toc="v2">[【MacOS@SourceTree】🫘打开终端运行Pod Update.command](<./【MacOS@SourceTree】🫘打开终端运行Pod Update.command/【MacOS@SourceTree】🫘打开终端运行Pod Update.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的**　在终端更新目标项目的 [**CocoaPods**](https://cocoapods.org/) 依赖。
 
@@ -403,7 +412,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 运行 `pod update` 更新该 `Podfile` 的全部依赖，可能改动 `Podfile.lock`、`Pods/` 和 Xcode 工作区。终端用绿、黄、红分别标出完成、跳过和失败，并显示退出码。
 - [运行命令与日志说明](<./【MacOS@SourceTree】🫘打开终端运行Pod Update.command/README.md>)。
 
-### <span id="jobs-toc-heading-41" data-jobs-toc="v2">[【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command](<./【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command/【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-42" data-jobs-toc="v2">[【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command](<./【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command/【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的**　在 Sourcetree 中直接更新当前仓库目录的 CocoaPods 依赖。
 
@@ -412,7 +421,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 独立调用本脚本时，在终端按回车开始更新。
 - [运行命令与日志说明](<./【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command/README.md>)。
 
-### <span id="jobs-toc-heading-42" data-jobs-toc="v2">[【MacOS】安装SourceTree自定义菜单.command](<./【MacOS】安装SourceTree自定义菜单.command/【MacOS】安装SourceTree自定义菜单.command>)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-43" data-jobs-toc="v2">[【MacOS】安装SourceTree自定义菜单.command](<./【MacOS】安装SourceTree自定义菜单.command/【MacOS】安装SourceTree自定义菜单.command>)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 发送脚本库并合并安装 Sourcetree 自定义动作。
 
@@ -422,7 +431,7 @@ Sourcetree 先检查所选目录自身的 Flutter SDK 依赖，再由 Terminal �
 - 选择安装或回收配置，备份当前动作配置。
 - 合并动作并保留自定义标题与快捷键，重新打开 Sourcetree 后核验路径和参数。
 
-## <span id="jobs-toc-heading-43" data-jobs-toc="v2">三、验证边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-44" data-jobs-toc="v2">三、验证边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 按主脚本和现有配套说明核对用途、输入、默认、条件、结果及副作用。文档维护未执行真实 Git 写操作、推送、工具安装、构建、部署或菜单注册；各入口的日志与具体确认方式以包内 README 为准。
 

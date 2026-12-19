@@ -18,7 +18,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-隔离回归入口，按源码用例验证对应脚本的业务和失败边界。保留原测试协议与明确的自动化参数。
+隔离回归入口，覆盖 Git 业务、Flutter 工程路径传递、未启用一键配置时停止、补项位置与自定标题保留。配置入口使用替身，不访问真实注册表或启动配置窗口。保留原测试协议与明确的自动化参数。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、调用与依赖 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

@@ -120,6 +120,12 @@
     "Purpose": "检查工程同源 Flutter/Dart SDK 并执行 doctor"
   },
   {
+    "Id": "project-setup",
+    "Name": "🚀 一键配置 Flutter 项目",
+    "Script": "【WindowsOS@SourceTree】🚀一键配置Flutter项目.ps1/【WindowsOS@SourceTree】🚀一键配置Flutter项目.ps1",
+    "Purpose": "打开当前用户已启用的 Jobs Flutter 项目配置窗口"
+  },
+  {
     "Id": "run",
     "Name": "🐦打开：运行Flutter项目",
     "Script": "【WindowsOS@SourceTree】🐦打开：运行Flutter项目.ps1/【WindowsOS@SourceTree】🐦打开：运行Flutter项目.ps1",

@@ -20,14 +20,14 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 29 个原生 Windows 动作（按 `actions.json` 登记计，2026-11-05；不含安装器）和一个菜单安装入口，使用 [**PowerShell**](https://learn.microsoft.com/powershell/) 5.1+。可双击各包 `.cmd` 或显式传入工程路径。
+> 30 个原生 Windows 动作（按 `actions.json` 登记计，不含安装器）和一个菜单安装入口，使用 [**PowerShell**](https://learn.microsoft.com/powershell/) 5.1+。可双击各包 `.cmd` 或显式传入工程路径。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与安装 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 - 双击 `Install-Menu.ps1/Install-Menu.cmd` 安装 [**Sourcetree**](https://www.sourcetreeapp.com/) 当前用户菜单。先退出 Sourcetree；安装保留已有标题和未知动作，写前保存精确备份，`-Mode Restore` 检测配置未变化后恢复。配置位置以 [Atlassian 官方说明](https://support.atlassian.com/sourcetree/kb/edit-sourcetree-configurations-without-opening-the-application-windows/) 为准。
 - 菜单传入 `-SourceTree -Target "$REPO"`。需要交互的动作转交独立 PowerShell，终端内打印自述并回车确认；危险操作精确输入 `YES`。远程复制/打开只有一个地址时直接执行，多个地址才转终端用 fzf 选择。进程级 `-ExecutionPolicy Bypass` 不修改系统策略。
 - CMD 入口关闭继承的延迟展开，保留路径和参数中的 `!`；企业组策略仍优先。
-- 请完整携带 `SourceTree@WindowsOS/`；公共实现与四套复用业务核心均在本目录，不要求原电脑的右键扩展或路径。
+- 请完整携带 `SourceTree@WindowsOS/`；运行、体检等示例使用随包模块。「一键配置 Flutter 项目」直接打开本机已启用的 Jobs Flutter 右键扩展配置窗口。
 - 日志在 `%TEMP%/JobsSourceTree-动作-时间-运行编号.log`，复用模块日志在 `%TEMP%/JobsSourceTree/logs/`；不会把日志放进项目。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、功能对照 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -54,6 +54,7 @@
 | 🐦Flutter自动化生产代码 | [运行脚本](<【WindowsOS@SourceTree】🐦Flutter自动化生产代码.ps1/【WindowsOS@SourceTree】🐦Flutter自动化生产代码.ps1>) | 按工程配置执行 Flutter 代码生成 |
 | 🐦Flutter重新拉取第三方依赖 | [运行脚本](<【WindowsOS@SourceTree】🐦Flutter重新拉取第三方依赖.ps1/【WindowsOS@SourceTree】🐦Flutter重新拉取第三方依赖.ps1>) | 使用工程 SDK 执行 flutter pub get |
 | 🐦Flutter项目体检 | [运行脚本](<【WindowsOS@SourceTree】🐦Flutter项目体检.ps1/【WindowsOS@SourceTree】🐦Flutter项目体检.ps1>) | 检查工程同源 Flutter/Dart SDK 并执行 doctor |
+| 🚀 一键配置 Flutter 项目 | [配置窗口](<【WindowsOS@SourceTree】🚀一键配置Flutter项目.ps1/README.md>) | 使用本机资源管理器已启用的 Flutter 项目配置，选择平台并查看进度 |
 | 🐦打开：运行Flutter项目 | [运行脚本](<【WindowsOS@SourceTree】🐦打开：运行Flutter项目.ps1/【WindowsOS@SourceTree】🐦打开：运行Flutter项目.ps1>) | 选择 Android、Web 或 Windows 设备；Android 启动已有 / 缺失时初始化 |
 | 📘用Typora打开蓝皮书 | [运行脚本](<【WindowsOS@SourceTree】📘用Typora打开蓝皮书.ps1/【WindowsOS@SourceTree】📘用Typora打开蓝皮书.ps1>) | 使用 Windows Typora 打开项目 README |
 | 📥修复Git无法Commit | [运行脚本](<【WindowsOS@SourceTree】📥修复Git无法Commit.ps1/【WindowsOS@SourceTree】📥修复Git无法Commit.ps1>) | 检查 Git 元数据与锁，修复有自有记录的失效目录过滤器，并真实验证双向转换 |
@@ -94,7 +95,9 @@ pwsh -NoProfile -File .\Tests\Remote.Tests.ps1
 
 > Windows 终端配色保护：支持完整颜色查询的交互控制台会先保存当前会话默认前景、背景与16色色表，再临时使用黑底白字和统一强调色；正常结束、业务失败及可捕获中断后恢复。用户运行中自行改动的颜色保留并提示，不修改用户主题、共享 Profile、注册表或全局策略。快照不包含进入前任意叠加的临时文字样式。非控制台、重定向、`NO_COLOR`、Sourcetree 及无法可靠保存／恢复颜色的环境保持原状态或降级为纯文本。
 
-> `.cmd`／`.bat` 入口内嵌完整会话守护：黑底白字及强调色保护就绪或明确降级后才开始业务，全部退出路径同步等待恢复回执；同时核对父进程身份。原 PowerShell／Python 启动命令和业务参数不经过再次解析，保护初始化后恢复进入时的延迟扩展模式，原业务自己的 `setlocal` 保留；嵌套 PowerShell 复用同一会话保护。守护脚本只写入本轮系统临时目录，成功恢复后清理控制文件。
+配置窗口的 CMD 仅转交同名脚本，不修改终端配色。
+
+> 其它 `.cmd`／`.bat` 入口内嵌完整会话守护：黑底白字及强调色保护就绪或明确降级后才开始业务，全部退出路径同步等待恢复回执；同时核对父进程身份。原 PowerShell／Python 启动命令和业务参数不经过再次解析，保护初始化后恢复进入时的延迟扩展模式，原业务自己的 `setlocal` 保留；嵌套 PowerShell 复用同一会话保护。守护脚本只写入本轮系统临时目录，成功恢复后清理控制文件。
 
 > 强制结束进程或终端崩溃无法保证自动恢复。恢复失败时保留并提示本轮 `%TEMP%\JobsTerminalStyle-<PID>-*.ps1` 恢复脚本，需在原控制台核对后运行；不要通过重置用户配置恢复。`-ExecutionPolicy Bypass` 如被入口使用，仅作用于本次子进程，不持久修改策略。
 

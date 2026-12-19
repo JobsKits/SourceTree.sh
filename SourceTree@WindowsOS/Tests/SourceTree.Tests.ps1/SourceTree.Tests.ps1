@@ -267,6 +267,33 @@ try {
     Invoke-Expression $mergeDefinition.Extent.Text
     $menuRoot=Join-Path $root '菜单 source layout'
     [void][IO.Directory]::CreateDirectory($menuRoot)
+    # 在临时发布目录模拟资源管理器入口，验证唯一派发和失效门禁，不访问注册表或真实 SDK。
+    $fixtureRelease=Join-Path $root 'flutter-tools/releases/测试 版本'
+    $scripts=Join-Path $fixtureRelease 'Scripts'
+    [void][IO.Directory]::CreateDirectory($scripts)
+    $state=Join-Path $root 'flutter-tools/menu-state.txt'
+    $manifest=Join-Path $unicodeRepo 'pubspec.yaml'
+    [IO.File]::WriteAllText($manifest, "dependencies:`n  flutter:`n    sdk: flutter`n")
+    [IO.File]::WriteAllLines($state,[string[]]@('JobsFlutterTools-v1',$fixtureRelease,'project-setup'))
+    [IO.File]::WriteAllText((Join-Path $scripts 'ProjectSetupDashboard.ps1'),'# fixture')
+    [IO.File]::WriteAllText((Join-Path $scripts 'OpenCmd.ps1'),'param($Target,$Action) [IO.File]::AppendAllText((Join-Path $PSScriptRoot "request.txt"),$Target+"|"+$Action)')
+    $request=Join-Path $scripts 'request.txt'
+    $result=& $module {
+        param($release,$project,$manifest,$state,$testRoot)
+        $script:LogFile=Join-Path $testRoot 'setup-fixture.log'
+        function Get-JobsFlutterSetupRelease { return $release }
+        Open-JobsFlutterSetup $project
+        [IO.File]::WriteAllLines($state,[string[]]@('JobsFlutterTools-v1',$release,'run'))
+        $blocked=$false
+        try { Open-JobsFlutterSetup $project } catch { $blocked=$true }
+        [IO.File]::WriteAllLines($state,[string[]]@('JobsFlutterTools-v1',$release,'project-setup'))
+        [IO.File]::WriteAllText($manifest,'name: pure_dart')
+        $nonFlutter=$false
+        try { Open-JobsFlutterSetup $project } catch { $nonFlutter=$true }
+        [pscustomobject]@{ Disabled=$blocked; NonFlutter=$nonFlutter }
+    } $fixtureRelease $unicodeRepo $manifest $state $root
+    Assert-Check ($result.Disabled -and $result.NonFlutter) 'setup rejects disabled features and non-Flutter roots'
+    Assert-Check ([IO.File]::ReadAllText($request) -ceq ($expectedRoot+'|project-setup')) 'setup passes literal project path to the installed handler exactly once'
     $actionJson=[IO.File]::ReadAllText((Join-Path $windowsRoot 'actions.json'))
     [IO.File]::WriteAllText((Join-Path $menuRoot 'actions.json'),$actionJson)
     $menuActions=@($actionJson|ConvertFrom-Json)
@@ -289,6 +316,13 @@ try {
         Assert-Check (@($nodes|Where-Object {$_.Caption -ceq '手工未知动作'}).Count -eq 1) 'menu preserves unknown action'
         [xml]$repeatedMenu=Merge-JobsWindowsMenu $mergedMenu.OuterXml $menuRoot
         Assert-Check ($repeatedMenu.OuterXml -ceq $mergedMenu.OuterXml) 'menu migration is idempotent'
+        $setupNode=@($nodes|Where-Object {$_.Caption -ceq '🚀 一键配置 Flutter 项目'})[0]
+        Assert-Check ($setupNode.NextSibling.Caption -ceq '🐦打开：运行Flutter项目' -and $setupNode.Parameters.EndsWith('-SourceTree -Target "$REPO"')) 'setup precedes run with the repository parameter'
+        $setupNode.NextSibling.Caption='自定义运行'
+        [void]$mergedMenu.DocumentElement.RemoveChild($setupNode)
+        [xml]$upgrade=Merge-JobsWindowsMenu $mergedMenu.OuterXml $menuRoot
+        $inserted=@($upgrade.ArrayOfCustomAction.CustomAction|Where-Object {$_.Caption -ceq '🚀 一键配置 Flutter 项目'})
+        Assert-Check ($inserted.Count -eq 1 -and $inserted[0].NextSibling.Caption -ceq '自定义运行') 'upgrade inserts setup beside an existing custom run caption'
         $firstNode=@($nodes|Where-Object {$_.Caption -ceq '保留旧入口标题'})[0]
         Assert-Check ($firstNode.Parameters.Contains($menuActions[0].Script.Replace('/','\')) -or $firstNode.Parameters.Contains($menuActions[0].Script)) 'legacy action now targets packaged source'
         $duplicateMenu=$existingMenu.Replace('</ArrayOfCustomAction>','<CustomAction><Caption>重复旧动作</Caption><Parameters>-File &quot;C:\other\'+$legacyLeaf+'\Run.ps1&quot;</Parameters></CustomAction></ArrayOfCustomAction>')

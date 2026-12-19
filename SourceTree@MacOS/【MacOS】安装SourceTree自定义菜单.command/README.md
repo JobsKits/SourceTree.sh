@@ -28,6 +28,8 @@
 
 两台 Mac 均使用不带 `1` 的当前主入口；同目录的 `【MacOS】安装SourceTree自定义菜单1.command` 保留为旧版对照。菜单路径按本次源库和目标目录重新解析，模板中另一位用户的旧路径会迁移；Flutter 运行入口的旧 ASCII 冒号路径也会迁移到现有全角冒号路径。
 
+[🚀 一键配置 Flutter 项目](../【MacOS@SourceTree】🚀一键配置Flutter项目.command/README.md) 在运行入口前，使用 `$REPO` 打开 Finder 的配置窗口。旧模板缺项时按脚本路径补齐，已有自定义标题与快捷键沿用原设置。安装菜单本身不会启动配置。
+
 安装菜单时会补齐 [⏬只拉取远程代码（终端）](../【MacOS@SourceTree】⏬只拉取远程代码.command/README.md) 动作，适用于没有推送权限的上游仓库。它打开独立终端执行，先抓取当前父仓的远程上游，抓取失败可空回车反复重试，非空输入或 Ctrl+C 取消；成功后进入安全预检与同步，再逐层按 gitlink 检出子模块，不提交、不推送；纯子仓 HEAD 漂移自动对齐。当前父仓本地内容须红字列明并精确输入 `YES` 才舍弃，子仓源码和暂存指针仍单独保护。目标平台缺少子提交时停止并显示仓库、来源及 SHA，不能用消费端提交或 push 解决。 Git 核验成功后输出真实待拉取数，并向运行中的 SourceTree 当前仓库发送清缓存刷新（`Cmd+R`）；自动化 / 辅助功能不可用时提示手动刷新，不删除账号、书签、自定义菜单或磁盘缓存。
 
 安装菜单会补齐 [📥修复Git无法Push（终端）](../【MacOS@SourceTree】📥修复Git无法Push.command/README.md)，与 Commit／Fetch 修复相邻。动作参数为 `$REPO`，打开独立终端执行，不在 Sourcetree 输出窗口等待输入；缺项补齐、已有自定义标题保留。该动作只处理当前仓库的选定线路，先获取整合再普通推送，服务端提交号一致才成功。
@@ -89,7 +91,7 @@
 
 | 顺序 | 分类 | 组内顺序 |
 | --- | --- | --- |
-| 1 | 打开 | Typora → Xcode 递归 / 当前目录 → Android Studio 普通 / JDK → Trae 普通 / JDK → VSCode 普通 / JDK → 终端 → Flutter 运行 → 远程仓库网页 |
+| 1 | 打开 | Typora → Xcode 递归 / 当前目录 → Android Studio 普通 / JDK → Trae 普通 / JDK → VSCode 普通 / JDK → 终端 → 一键配置 Flutter 项目 → Flutter 运行 → 远程仓库网页 |
 | 2 | Git 与地址 | 获取远程地址 → 获取目标绝对地址 → 只拉取 → 逐层提交推送 → 本地回退 |
 | 3 | 修复 | Git Commit 修复 → Git Fetch 修复 → Git Push 修复 → Flutter 中文路径修复 |
 | 4 | Flutter 维护 | 项目体检 → 收集依赖 → 重新拉取依赖 → 升级 Flutter 项目依赖 → 自动化生产代码 |
@@ -97,7 +99,7 @@
 | 6 | 打包 | APK（Flutter.Android）→ iPA（Flutter.iOS）→ HAP+APP（Flutter.ohos）→ iPA（iOS 原生） |
 | 7 | 工具 | edgetunnel 升级 → 魔法简历 |
 
-体检菜单显示为 `🏥Flutter项目体检`，去掉标题末尾的 `.`；脚本文件名不变。模板提供 36 个仓库动作，下载配置、运行授权和菜单安装器不作为仓库动作挂载。
+体检菜单显示为 `🏥Flutter项目体检`，去掉标题末尾的 `.`；脚本文件名不变。模板提供 37 个仓库动作，下载配置、运行授权和菜单安装器不作为仓库动作挂载。
 
 安装脚本与模板登记四个 CocoaPods 仓库动作，均使用 `$REPO`，旧模板安装时补齐缺项。[终端 Pod Update](<../【MacOS@SourceTree】🫘打开终端运行Pod Update.command/README.md>) 打开独立 Terminal，显示更新范围后按回车执行。[Sourcetree 内 Pod Update](<../【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command/README.md>) 由 Sourcetree 动作直接运行并显示完整输出。
 

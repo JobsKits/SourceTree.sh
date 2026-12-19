@@ -50,7 +50,7 @@
 
 [InstallerGitCopy.Tests.rb](InstallerGitCopy.Tests.rb/InstallerGitCopy.Tests.rb) 用 `ruby InstallerGitCopy.Tests.rb/InstallerGitCopy.Tests.rb` 运行：提取菜单安装器函数，在私有临时目录验证 Unix socket 在 NUL 清单中预排除、同名普通文件与文件属性保留、独立 `.git/` 和外置 gitdir 的复制、源配置与索引不变、成功发送的旧目录备份，以及读取 / 提取 / 枚举失败时停止并保护旧目标；同时检查中文跳过提示、无原始 socket 噪声、缺末尾换行的诊断和临时清单清理。需要系统 Ruby、Git、find、tar 与 xattr；不复制到真实运行库、不操作菜单、不联网。
 
-[InstallerMenuCompatibility.Tests.rb](InstallerMenuCompatibility.Tests.rb/InstallerMenuCompatibility.Tests.rb) 用 `ruby InstallerMenuCompatibility.Tests.rb/InstallerMenuCompatibility.Tests.rb` 运行：以不同临时 HOME、源库和目标库构造跨机菜单，验证旧用户路径和 Flutter 冒号迁移、健康运行库选择、保留旧库时整组回退、错误拒绝、自定义设置及额外动作保留、重装幂等；应用运行 / 未运行、预检失败与最终合并失败使用替身验证，不启动真实 SourceTree、不修改真实菜单。
+[InstallerMenuCompatibility.Tests.rb](InstallerMenuCompatibility.Tests.rb/InstallerMenuCompatibility.Tests.rb) 用 `ruby InstallerMenuCompatibility.Tests.rb/InstallerMenuCompatibility.Tests.rb` 运行：以不同临时 HOME、源库和目标库构造跨机菜单，验证旧用户路径和 Flutter 冒号迁移、一键配置菜单补项与项目路径传递、健康运行库选择、保留旧库时整组回退、错误拒绝、自定义设置及额外动作保留、重装幂等；应用运行 / 未运行、预检失败与最终合并失败使用替身验证，不启动真实 SourceTree、不修改真实菜单。
 
 [PushRepair.Tests.zsh](【MacOS】PushRepair.Tests.zsh/README.md) 使用临时工作树与本地 bare 远端完成 32 个场景，覆盖 Push 修复的历史整合、本地文件迁入同名目录、目标映射、冲突与隐藏／损坏索引保护、快进／分叉 ignored 文件碰撞、新增路径祖先文件／软链、隐藏子模块改动、并发更新及应答丢失、hook 与额外标签、结果与跟踪引用核验；不连接真实平台。从本 `Tests` 目录执行：
 

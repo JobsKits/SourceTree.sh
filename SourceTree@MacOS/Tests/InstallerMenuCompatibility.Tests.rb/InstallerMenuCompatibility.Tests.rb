@@ -247,12 +247,14 @@ require 'minitest/autorun'
 require 'open3'
 require 'shellwords'
 require 'tmpdir'
+require 'uri'
 
 class InstallerMenuCompatibilityTests < Minitest::Test
   PACKAGE = File.expand_path('../【MacOS】安装SourceTree自定义菜单.command', File.dirname(__dir__))
   SCRIPT = File.join(PACKAGE, '【MacOS】安装SourceTree自定义菜单.command')
   TEMPLATE = File.join(PACKAGE, 'actions.plist')
   FLUTTER_SCRIPT = '【MacOS@SourceTree】🐦打开：运行Flutter项目.command'
+  FLUTTER_SETUP = '【MacOS@SourceTree】🚀一键配置Flutter项目.command'
   POD_TERMINAL_UPDATE = '【MacOS@SourceTree】🫘打开终端运行Pod Update.command'
   POD_SOURCETREE_UPDATE = '【MacOS@SourceTree】🫘在Sourcetree中运行Pod Update.command'
   POD_TITLES = {
@@ -272,7 +274,7 @@ class InstallerMenuCompatibilityTests < Minitest::Test
     @current = File.join(@root, 'current.plist')
     File.write(@library, File.read(SCRIPT).sub(/^main "\$@"\s*\z/, ''))
     @items = read_archive(TEMPLATE)
-    assert_equal 36, @items.length, '模板应只包含现行的 36 项仓库动作'
+    assert_equal 37, @items.length, '模板应只包含现行的 37 项仓库动作'
     @items.each do |item|
       name = File.basename(item.fetch('target'))
       item['target'] = File.join('/Users/模板用户/SourceTree.command/SourceTree@MacOS', name, name)
@@ -573,6 +575,72 @@ class InstallerMenuCompatibilityTests < Minitest::Test
     assert_equal @items.length, items.length
     assert_equal 1, items.count { |item| item.fetch('target') == action_path(@deployed, FLUTTER_SCRIPT) }
     refute items.any? { |item| item.fetch('target').include?('打开:运行Flutter项目') }
+  end
+
+  def test_flutter_setup_precedes_run_and_is_restored_from_old_archives
+    old = @items.reject { |item| File.basename(item.fetch('target')) == FLUTTER_SETUP }
+    assert_equal 36, old.size
+    write_archive(@template, old)
+    write_archive(@current, old)
+    out, err, result, output = run_merge
+    assert result.success?, out + err
+    items = read_archive(output)
+    assert_equal rebase(@items, @deployed), items
+    index = items.index { |item| item['target'] == action_path(@deployed, FLUTTER_SETUP) }
+    setup = items.fetch(index)
+    assert_equal action_path(@deployed, FLUTTER_SCRIPT), items.fetch(index + 1)['target']
+    assert_equal ['🚀 一键配置 Flutter 项目', '$REPO', true, false], setup.values_at('name', 'params', 'repoAction', 'fileAction')
+
+    setup.merge!('name' => '🧰配置我的项目', 'shortcutKeyCode' => 31, 'separateWindow' => true)
+    write_archive(@current, items)
+    out, err, result, output = run_merge
+    assert result.success?, out + err
+    assert_equal items, read_archive(output)
+  end
+
+  def test_flutter_setup_dispatches_only_the_selected_root_without_executing_it
+    # 用本地替身记录发往宿主的参数，不打开用户的配置窗口。
+    entry = File.join(File.dirname(PACKAGE), FLUTTER_SETUP, FLUTTER_SETUP)
+    app = File.join(@root, '安装目录 甲', 'JobsFlutterTools.app')
+    tools = File.join(app, 'Contents/Resources/Tools')
+    FileUtils.mkdir_p(tools)
+    FileUtils.mkdir_p(File.join(app, 'Contents/MacOS'))
+    executable = File.join(app, 'Contents/MacOS/JobsFlutterTools')
+    FileUtils.touch([executable, File.join(tools, 'OpenSetupWindow.zsh'), File.join(tools, 'SetupFlutterProject.zsh')])
+    File.chmod(0o755, executable)
+    script = File.join(@root, '改名后 入口.command')
+    source = File.read(entry).sub(%r{^setup_host\(\) \{.*?^\}}m, 'setup_host() { print -r -- "$ST_HOST"; }')
+    File.write(script, source.sub('/usr/bin/open -a', 'print -rl -- -a'))
+    project = File.join(@root, "汉字 + % & # ' $(touch NEVER)")
+    FileUtils.mkdir_p(project)
+    manifest = File.join(project, 'pubspec.yaml')
+    env = { 'SOURCETREE_TEST' => '1', 'ST_HOST' => app, 'HOME' => @root, 'LC_ALL' => 'C' }
+    invoke = ->(*args) { Open3.capture3(env, '/bin/zsh', '-f', script, *args, chdir: @root) }
+    [[], [project, 'wrong'], [project], ['.']].each { |args| refute invoke.call(*args).last.success? }
+    ['', 'dev_dependencies: { flutter: { sdk: flutter } }', 'dependencies: { flutter: { path: x } }'].each do |text|
+      File.write(manifest, text)
+      refute invoke.call(project).last.success?
+    end
+    File.write(manifest, "dependencies:\n  flutter:\n    sdk: flutter\n")
+    out, err, result = invoke.call(project)
+    assert result.success?, out + err
+    refute_includes out, "\e"
+    assert_equal ['-a', app, '-u'], out.lines.first(3).map(&:chomp)
+    url = URI.parse(out.lines.fetch(3).chomp)
+    assert_equal ['jobsfluttertools', 'project-setup', ''], [url.scheme, url.host, url.path]
+    assert_equal [['path', project]], URI.decode_www_form(url.query)
+    refute File.exist?(File.join(@root, 'NEVER'))
+    out, err, result = invoke.call(project, '--check')
+    assert result.success?, out + err
+    refute_includes out.lines.map(&:chomp), '-a'
+    config = File.join(@root, 'Library/Application Support/JobsFinderExtensions/flutter-tools-features.conf')
+    FileUtils.mkdir_p(File.dirname(config))
+    File.write(config, 'run,pub-get')
+    refute invoke.call(project).last.success?
+    File.write(config, 'run,project-setup')
+    assert invoke.call(project).last.success?
+    FileUtils.rm(executable)
+    refute invoke.call(project).last.success?
   end
 
   def assert_pod_action_group(items)

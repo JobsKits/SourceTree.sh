@@ -20,6 +20,8 @@
 
 Windows Sourcetree 菜单安装器；支持 Install / Restore / Preview，保留用户动作标题和未知配置，写前备份，恢复前复查当前状态。
 
+首次补齐[一键配置 Flutter 项目](<../【WindowsOS@SourceTree】🚀一键配置Flutter项目.ps1/README.md>)时排在运行入口之前。再次安装保留自定标题与已有次序。
+
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、调用与依赖 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 在本包目录执行，完整保留上级功能目录及源码：

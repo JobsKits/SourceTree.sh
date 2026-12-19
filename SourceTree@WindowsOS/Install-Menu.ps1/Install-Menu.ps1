@@ -437,6 +437,7 @@ function Merge-JobsWindowsMenu {
     if($Existing){$doc.LoadXml($Existing)}else{$doc.LoadXml('<?xml version="1.0" encoding="utf-8"?><ArrayOfCustomAction xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>')}
     if($doc.DocumentElement.Name -ne 'ArrayOfCustomAction' -or $doc.DocumentType){throw '菜单XML结构不匹配，保留原文件。'}
     $actions=@(Get-Content -LiteralPath (Join-Path $Root 'actions.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+    $newSetup=$null
     foreach($action in $actions){
         $scriptPath=[IO.Path]::GetFullPath((Join-Path $Root $action.Script))
         if(-not(Test-Path -LiteralPath $scriptPath -PathType Leaf)){throw "动作缺失：$scriptPath"}
@@ -451,6 +452,11 @@ function Merge-JobsWindowsMenu {
         if($matches.Count -gt 1){throw "动作重复：$leaf"}
         $item=$null
         if($matches.Count){$item=$matches[0]}else{$item=$doc.CreateElement('CustomAction');[void]$doc.DocumentElement.AppendChild($item)}
+        # 老菜单首次补项时紧邻已有运行入口，后续安装保留用户自定顺序。
+        if($action.Id -eq 'project-setup' -and -not $matches.Count){$newSetup=$item}
+        if($action.Id -eq 'run' -and $newSetup -and $matches.Count){
+            [void]$doc.DocumentElement.InsertBefore($newSetup,$item)
+        }
         $fields=[ordered]@{Caption=$action.Name;Target=(Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe');Parameters=('-NoProfile -ExecutionPolicy Bypass -File "'+$scriptPath+'" -SourceTree -Target "$REPO"');OpenInSeparateWindow='false';ShowFullOutput='true';IsSilent='false'}
         foreach($key in $fields.Keys){
             $child=$item.SelectSingleNode($key)
