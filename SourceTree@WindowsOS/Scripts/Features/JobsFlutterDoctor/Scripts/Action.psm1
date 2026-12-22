@@ -434,7 +434,18 @@ function Invoke-JobsFlutterDoctorAction {
     Write-JobsFlutterMessage ('Flutter SDK：' + $sdk.Flutter)
     Write-JobsFlutterMessage ('同源 Dart：' + $sdk.Dart)
     Invoke-JobsFlutterTool $sdk.Flutter @('--version') $project 300
-    Invoke-JobsFlutterTool $sdk.Flutter @('doctor', '-v') $project 600 -Doctor
+    # doctor 会在 PATH 中查找 Flutter 和 Dart，结束后恢复调用方环境。
+    $originalPath = $env:PATH
+    $sdkBin = [IO.Path]::GetDirectoryName($sdk.Flutter)
+    try {
+        if ($sdkBin -and !$sdkBin.Contains([IO.Path]::PathSeparator)) {
+            $env:PATH = $sdkBin + [IO.Path]::PathSeparator + $originalPath
+            Write-JobsFlutterMessage ('本次体检优先使用 SDK 目录：' + $sdkBin)
+        }
+        Invoke-JobsFlutterTool $sdk.Flutter @('doctor', '-v') $project 600 -Doctor
+    } finally {
+        $env:PATH = $originalPath
+    }
     Write-JobsFlutterMessage '体检完成；doctor 提示的缺失组件请按需手动处理。'
 }
 

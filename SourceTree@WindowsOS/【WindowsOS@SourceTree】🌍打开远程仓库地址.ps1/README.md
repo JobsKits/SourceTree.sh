@@ -19,6 +19,8 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：32（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 > 用默认浏览器打开所选 [**Git**](https://git-scm.com/) 远程仓库网页。与[获取远程仓库地址](../【WindowsOS@SourceTree】🌐获取远程仓库地址.ps1/README.md)共用候选、去重和依赖检查，使用 [**PowerShell**](https://learn.microsoft.com/powershell/) 5.1+。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与选择 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -53,7 +55,7 @@
 - 健康 Git 复用；单地址不要求 fzf。多地址检查 fzf 路径、版本及实际所需选项，不引入健康路径不需要的包管理器。
 - 缺失或损坏时在独立终端检查 [**WinGet**](https://learn.microsoft.com/windows/package-manager/winget/) 的版本与 `--info`。回车允许官方 `winget` 源以 `--scope user` 安装/修复 `Git.Git` / `junegunn.fzf` 一次，任意字符取消；刷新当前进程 PATH 后复检，失败停止。WinGet / App Installer 缺失给官方修复入口，不自动安装包管理器、不主动提权、不全局升级。
 - 日志在系统临时目录 `JobsSourceTree-remote-open-*.log`；终端转交只携带入口与仓库路径，重新读取 Git 配置，不将 URL 拼入执行命令。Sourcetree 参数缺失直接停止；继承的 Git 仓库寻址变量与 fzf 默认绑定只在本流程隔离，结束后恢复。
-- [隔离测试](../Tests/README.md)覆盖候选枚举、转换、单/多地址分流、取消及依赖失败；本机未实际运行 Windows 菜单、剪贴板、浏览器启动或真实依赖安装。
+- 隔离测试覆盖候选枚举、转换、单/多地址分流、取消及依赖失败；本机未实际运行 Windows 菜单、剪贴板、浏览器启动或真实依赖安装。
 
 
 

@@ -6,6 +6,86 @@
 # - 保护边界：忽略文件保留；未完成操作、游离 HEAD、上游不明确、子仓风险或忽略文件覆盖风险时停止。
 # - 运行提示：SourceTree 只打开 Terminal.app；终端先回车确认，危险操作另需 YES，Ctrl+C 取消。
 
+# 菜单只为当前 Apple Terminal 会话启用配色，保留指向文件和后台的输出约定。
+jobs_st_prepare_color() {
+  # 冷启动的 Terminal 会继承启动器的环境。只把菜单设置纯文本前的原值传给它。
+  typeset -ga JOBS_ST_TERMINAL_ENV=(-u NO_COLOR -u FORCE_COLOR -u CLICOLOR -u ANSI_COLORS_DISABLED -u npm_config_color -u PLAIN_OUTPUT)
+  local color_key
+  for color_key in NO_COLOR FORCE_COLOR CLICOLOR ANSI_COLORS_DISABLED npm_config_color PLAIN_OUTPUT; do
+    [[ ${parameters[$color_key]-} != *export* ]] || JOBS_ST_TERMINAL_ENV+=("$color_key=${(P)color_key}")
+  done
+  [[ $ZSH_EVAL_CONTEXT != *:file* && -t 0 && -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]] || return 0
+  [[ "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 0
+  case "${JOBS_SOURCETREE_COLOR:-terminal}" in
+    never) export NO_COLOR=1 ;;
+    terminal)
+      [[ "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ]] || return 0
+      /usr/bin/env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 0
+      unset NO_COLOR
+      ;;
+  esac
+}
+jobs_st_prepare_color
+
+# 先创建执行会话。激活失败或回复超时均不能再开一个窗口。
+jobs_st_open_worker() {
+  local worker_path="$1" detail="" rc=0
+  detail="$(/usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/osascript - "$worker_path" 2>&1 <<'JOBS_TERMINAL_EVENT'
+on run argv
+  set launchCommand to quoted form of (item 1 of argv)
+  tell application id "com.apple.Terminal"
+    do script launchCommand
+    try
+      activate
+    end try
+  end tell
+  return ""
+end run
+JOBS_TERMINAL_EVENT
+  )" || rc=$?
+  (( rc != 0 )) && [[ -f "$worker_path" ]] || return 0
+  print -ru2 -- "🟡 Terminal 自动化退出码 $rc，$detail"
+  [[ "$detail" != *'(-1712)'* ]] || return "$rc"
+  print -ru2 -- '🔵 改用系统打开服务交给 Terminal。'
+  /usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/open -b com.apple.Terminal "$worker_path"
+}
+
+# 参数逐一转义，转交端只负责开窗。执行端先领取一次性文件，再进入原确认流程。
+jobs_st_run_terminal() {
+  local label="$1" directory worker rc=0
+  shift
+  directory="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/JobsTerminal.XXXXXXXX")" || return $?
+  worker="${directory:A}/Run.command"
+  {
+    print -r -- '#!/bin/zsh -f'
+    printf '/bin/rm -- %q || exit 1\n' "$worker"
+    printf '/bin/rmdir -- %q 2>/dev/null || :\n' "$directory"
+    print -r -- '[[ -t 0 && -t 1 ]] || { print -u2 "需要在交互终端中运行。"; exit 1; }'
+    printf '%q ' "$@"
+    print -rl -- '' 'rc=$?'
+    printf 'label=%q\n' "$label"
+    cat <<'JOBS_TERMINAL_RESULT'
+if [[ -n "${TERM:-}" && "$TERM" != dumb && "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 &&
+      "${JOBS_SOURCETREE_COLOR:-terminal}" != never &&
+      ( ${+NO_COLOR} == 0 || ( "${JOBS_SOURCETREE_COLOR:-terminal}" == terminal && "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ) ) ]]; then
+  (( rc == 0 )) && tone=32 || tone=31
+  printf '\n%s，退出码：\033[1;%sm%s\033[0m\n' "$label" "$tone" "$rc"
+else
+  printf '\n%s，退出码：%s\n' "$label" "$rc"
+fi
+exit "$rc"
+JOBS_TERMINAL_RESULT
+  } > "$worker" || rc=74
+  if (( rc == 0 )); then /bin/chmod 700 "$worker" || rc=$?; fi
+  if (( rc == 0 )); then jobs_st_open_worker "$worker" || rc=$?; fi
+  if (( rc != 0 )); then
+    /bin/rm -f -- "$worker"
+    /bin/rmdir -- "$directory" 2>/dev/null || :
+    print -ru2 -- "🔴 Terminal 未完成转交，退出码：$rc。请检查已有窗口。"
+  fi
+  return "$rc"
+}
+
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
@@ -507,6 +587,8 @@ jobs_terminal_style_bootstrap() {
        env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
         return 0
     fi
+    # Apple 终端支持 ANSI 文字颜色，跳过可能失答并吞掉按键的调色板查询。
+    [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 0
     case ${JOBS_TERMINAL_STYLE_OWNER:-} in
         ''|*[!0-9]*) ;;
         *)
@@ -963,7 +1045,7 @@ sanitize_stream() {
 # 显示内置自述；SourceTree 转交终端，终端先确认再进入业务。
 show_script_intro_and_wait() {
   prepare_display_context "$@"
-  print -r -- "${COLOR_GREEN}================ 只拉取远程代码 ================${COLOR_RESET}"
+  print -r -- "${COLOR_GREEN}🔵 ================ 只拉取远程代码 ================${COLOR_RESET}"
   print -r -- "${COLOR_GREEN}1、同步当前仓库明确的远程上游，再向下按各层父仓记录的提交检出子模块；不提交、不推送。${COLOR_RESET}"
   print -r -- "${COLOR_GREEN}2、先抓取远程，失败后空回车重试，直到成功；任意非空输入或 Ctrl+C 取消。本地内容须另行精确输入 YES 才舍弃。${COLOR_RESET}"
   print -r -- "${COLOR_GREEN}3、子模块只跟随 gitlink，不追分支最新；子仓源码、暂存指针、独有游离提交和有损路径变更均停止。${COLOR_RESET}"
@@ -983,21 +1065,11 @@ show_script_intro_and_wait() {
     [[ -z "$jobs_intro_reply" ]] && break
   done
 }
-# 用 AppleScript argv 和 shell 引号传递路径，启动器不执行 Git 业务。
+# 按参数传递路径，启动器只负责转交终端。
 open_terminal_for_repository() {
   [[ "$#" -eq 1 && -d "$1" ]] || { print -u2 -r -- 'SourceTree 必须传入一个有效仓库目录（$REPO）。'; return 1; }
-  /usr/bin/osascript - "$SCRIPT_PATH" "${1:A}" <<'APPLESCRIPT'
-on run argv
-  set scriptPath to item 1 of argv
-  set repositoryPath to item 2 of argv
-  set shellCommand to "/bin/zsh " & quoted form of scriptPath & " --terminal-run " & quoted form of repositoryPath & "; jobs_pull_result=$?; printf '\n只拉取结束，退出码：%s\n' \"$jobs_pull_result\""
-  tell application "Terminal"
-    activate
-    do script shellCommand
-  end tell
-end run
-APPLESCRIPT
-  local launch_result=$?
+  local launch_result=0
+  jobs_st_run_terminal '只拉取结束' /bin/zsh "$SCRIPT_PATH" --terminal-run "${1:A}" || launch_result=$?
   if (( launch_result != 0 )); then
     print -u2 -r -- 'Terminal 启动失败，请检查自动化权限或在终端手动运行脚本。'
     return "$launch_result"

@@ -18,6 +18,8 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：13（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 在目标项目中运行 `pod update`。CocoaPods 按 `Podfile` 的版本约束重新解析全部依赖，可能下载新版本并更新 `Pods`、`Podfile.lock` 和 Xcode 工作区。Podfile 钩子按项目配置执行。安装已有锁定版本时使用配套的 [Pod Install](<../【MacOS%40SourceTree】🫘打开终端运行Pod Install.command/README.md>)。[CocoaPods 官方说明](https://guides.cocoapods.org/using/pod-install-vs-update.html)
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与确认</span><!-- jobs-toc:heading-end -->

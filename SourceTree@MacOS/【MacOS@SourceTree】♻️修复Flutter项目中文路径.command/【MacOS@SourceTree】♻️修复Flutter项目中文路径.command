@@ -276,6 +276,21 @@ jobs_brew_release_route() {
 
 # >>> Jobs Homebrew install choice >>>
 # 输出安装诊断，避免混入返回的命令路径。
+# 菜单只为当前 Apple Terminal 会话启用配色，保留指向文件和后台的输出约定。
+jobs_st_prepare_color() {
+  [[ $ZSH_EVAL_CONTEXT != *:file* && -t 0 && -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]] || return 0
+  [[ "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 0
+  case "${JOBS_SOURCETREE_COLOR:-terminal}" in
+    never) export NO_COLOR=1 ;;
+    terminal)
+      [[ "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ]] || return 0
+      /usr/bin/env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 0
+      unset NO_COLOR
+      ;;
+  esac
+}
+jobs_st_prepare_color
+
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
@@ -777,6 +792,8 @@ jobs_terminal_style_bootstrap() {
        env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
         return 0
     fi
+    # Apple 终端支持 ANSI 文字颜色，跳过可能失答并吞掉按键的调色板查询。
+    [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 0
     case ${JOBS_TERMINAL_STYLE_OWNER:-} in
         ''|*[!0-9]*) ;;
         *)
@@ -1137,6 +1154,14 @@ jobs_prompt_tee() {
     if IFS= read -r jobs_prompt_line; then jobs_prompt_newline=1; else jobs_prompt_newline=0; [ -n "$jobs_prompt_line" ] || break; fi
     if [ "$jobs_prompt_newline" = 1 ]; then
       { printf '%s\n' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
+      # 仅给动作窗口的状态行加图标，文件仍保留上方写入的原文。
+      if [[ "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then
+        case "$jobs_prompt_line" in
+          '✔ '*|'✓ '*|'[OK] '*) print -rn -- '🟢 ' ;;
+          '⚠ '*|'[WARN] '*) print -rn -- '🟡 ' ;;
+          '✖ '*|'[ERROR] '*) print -rn -- '🔴 ' ;;
+        esac
+      fi
       printf '%s\n' "$jobs_prompt_line" | jobs_prompt_filter || return $?
     else
       { printf '%s' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
@@ -1190,7 +1215,7 @@ jobs_brew_choose_installation() {
   print -u2 -r -- "   这表示你准备向系统目录安装；官方安装器可能随后要求管理员密码，并自行验证权限。"
   jobs_prompt_output --question print -u2 -r -- "2、其它输入或直接回车：选择用户目录 ${JOBS_HOMEBREW_INSTALL_PREFIX:-$HOME/.local/homebrew}，不使用 sudo；有管理员权限也可选此路径。"
   print -u2 -r -- "本步骤只选择路径，不收集或验证密码；选定路径失败就停止，不自动切换。按 Ctrl+C 取消整个任务。"
-  print -u2 -n -r -- "➤ 安装路径选择："
+  jobs_prompt_output --question print -u2 -n -r -- "➤ 安装路径选择："
   if ! IFS= read -r answer; then
     jobs_brew_note "输入已取消或结束，停止安装。"
     return 1
@@ -1547,6 +1572,7 @@ jobs_brew_stop_failed_install() {
 }
 # <<< Jobs Homebrew install choice <<<
 jobs_intro_style() {
+  if [[ "${1:-}" == title && "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then print -rn -- '🔵 '; fi
   setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
   if [[ -t 1 ]] && jobs_prompt_color_ready; then
@@ -2093,7 +2119,7 @@ run_original_logic() {
       continue
     fi
     relative_file="${source_file#$FLUTTER_ROOT/}"
-    grep -Eq '^[[:space:]]*(import|export|part)[[:space:]]+["\x27]package:.*%[89a-fA-F][0-9a-fA-F]' "$source_file" || continue
+    grep -Eq "^[[:space:]]*(import|export|part)[[:space:]]+[\"']package:.*%[89a-fA-F][0-9a-fA-F]" "$source_file" || continue
     mkdir -p "$backup_root/${relative_file:h}" || return $?
     staged_file="$backup_root/$relative_file.decoded"
     repair_package_directives "$source_file" > "$staged_file" || return $?

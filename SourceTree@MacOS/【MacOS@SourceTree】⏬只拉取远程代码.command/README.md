@@ -21,7 +21,13 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-适用于本地收藏、只能拉取、无推送权限的 [**Git**](https://git-scm.com/) 仓库。从 [**Sourcetree**](https://www.sourcetreeapp.com/) 菜单打开独立终端，将当前分支同步到已配置的远程上游，再按每层父仓记录的提交递归检出子模块。脚本不提交、不推送、不合并本地独有历史，不创建分支。同步核验成功后，若 SourceTree 正在运行，自动打开当前仓库并执行“仓库 → 刷新”（`Cmd+R`），请求清理仓库界面缓存并重算显示；同时输出 Git 真实的待推送 / 待拉取数量。
+> 当前总行数：67（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+适用于本地收藏、只能拉取、无推送权限的 [**Git**](https://git-scm.com/) 仓库。
+
+## 一、<span id="usage">运行方式</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+从 [**Sourcetree**](https://www.sourcetreeapp.com/) 菜单打开独立终端，将当前分支同步到已配置的远程上游，再按每层父仓记录的提交递归检出子模块。脚本不提交、不推送、不合并本地独有历史，不创建分支。同步核验成功后，若 SourceTree 正在运行，自动打开当前仓库并执行“仓库 → 刷新”（`Cmd+R`），请求清理仓库界面缓存并重算显示；同时输出 Git 真实的待推送 / 待拉取数量。
 
 | 检查结果 | 实际行为 |
 | --- | --- |
@@ -38,8 +44,6 @@
 | 来源缺少父仓要求的子提交 | 报出仓库、来源和目标 SHA；要求发布端补齐，不退回旧分支冒充成功 |
 
 危险确认不创建 stash 或内容备份；未提交内容与未跟踪文件被舍弃后不能依赖 Git 恢复。确认前须自行保存需要保留的内容。
-
-## 一、<span id="usage">运行方式</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 SourceTree 仓库动作目标是本目录内的同名可执行脚本，参数为 `$REPO`。动作只负责打开 Terminal.app，不在 SourceTree 输出窗口等待输入。菜单由 [安装器](../【MacOS】安装SourceTree自定义菜单.command/README.md) 登记和更新。
 

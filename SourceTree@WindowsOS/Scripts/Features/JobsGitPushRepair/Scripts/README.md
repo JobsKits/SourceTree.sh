@@ -18,6 +18,8 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：16（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 > [Action.psm1](./Action.psm1) 提供当前仓库单条线路的 Push 预检、目标解析、历史整合、普通推送和提交号核验，由 [公共调度](../../../SourceTree.psm1) 的 `push-repair` 动作调用。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、结构与调用 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -37,12 +39,6 @@ Repair-JobsPush -Repository 'D:\Projects\My Project' -Remote Github -Branch main
 - `-Diagnose` 只本地检查和查询远端，不写仓库。真实修复只更新明确目标；原 HEAD 审计位于 Git 管理目录 `jobs-push-repair/`，完整行为和故障表以公开入口 README 为准。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、验证 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
-
-从仓库根运行：
-
-```powershell
-pwsh -NoProfile -File ./SourceTree@WindowsOS/Tests/PushRepair.Tests.ps1/PushRepair.Tests.ps1
-```
 
 测试只创建系统临时目录和本地 bare remote，保留测试证据；不访问托管服务或用户业务仓库。跨平台模块回归与 Windows 原生入口/菜单验证分别记录。
 

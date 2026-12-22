@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-Hans" style="--accent:#3052c3;--spark:#6e9fff;--wash:225,235,255">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="把 Git 操作、工程启动和移动端构建放进 SourceTree 自定义菜单。按功能查找，选择对应平台查看说明。">
+<meta name="color-scheme" content="light dark">
+<title>SourceTree.sh · 从仓库出发，一步打开工具</title>
+<link rel="icon" href="./Preview.png">
+<link rel="stylesheet" href="./style.css">
+<script src="./app.js" defer></script>
+<script src="./Scene.runtime.js" defer></script>
+</head>
+<body id="top" data-model="git">
+<!-- Apple silhouette from https://thesvg.org/icon/apple (mono, CC0-1.0) -->
+<svg class="platform-marks" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="apple-mark" viewBox="0 0 24 24">
+    <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/>
+  </symbol>
+  <symbol id="windows-mark" viewBox="0 0 24 24">
+    <path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/>
+  </symbol>
+</svg>
+<header>
+<a class="brand" href="#top"><span class="mark" aria-hidden="true">Y/</span>SourceTree.sh</a>
+<nav>
+  <a href="#screenshots">界面实拍</a>
+  <a href="#tools">功能目录</a>
+  <a href="#guide">配置自定义动作</a>
+  <a href="https://github.com/JobsKits/SourceTree.sh" target="_blank" rel="noopener">GitHub ↗</a>
+</nav>
+<div class="marks">
+  <label class="control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg><select id="theme" aria-label="主题" data-label="5"><option value="auto">跟随系统</option><option value="light">白天</option><option value="dark">黑夜</option><option value="glass">液态玻璃</option></select></label>
+  <label class="control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><select id="language" aria-label="语言" data-label="6"><option value="auto">🌐 跟随系统</option><option value="zh">🇨🇳 简体中文</option><option value="tw">🇨🇳 繁體中文</option><option value="bo">🇨🇳 བོད་ཡིག</option><option value="en">🇬🇧 English</option><option value="ja">🇯🇵 日本語</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="ru">🇷🇺 Русский</option><option value="ko">🇰🇷 한국어</option></select></label>
+</div>
+</header>
+<main>
+<section class="intro">
+  <div>
+    <div class="eyebrow">MACOS  +  WINDOWS</div>
+    <h1 class="lead">从仓库出发，<br><span>一步打开工具</span></h1>
+    <p id="summary">把 Git 操作、工程启动和移动端构建放进 SourceTree 自定义菜单。先选平台，再找对应的动作说明。</p>
+    <div class="actions">
+      <a class="key" href="#tools"><span data-word="0">功能目录</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
+      <a class="key secondary" href="#guide"><span data-word="1">查看接入指南</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+    </div>
+  </div>
+  <div class="viewer">
+    <div class="orbit"></div>
+    <img src="./Preview.png" alt="">
+    <canvas tabindex="0" data-label="10" aria-label="拖动或使用左右键旋转"></canvas>
+    <div class="track"><span data-word="10">拖动或使用左右键旋转</span>
+      <button class="control restore" data-label="9" aria-label="复位"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+    </div>
+  </div>
+</section>
+<section id="screenshots" aria-labelledby="screenshots-title">
+  <h2 id="screenshots-title" data-word="15">界面实拍</h2>
+  <p data-word="20">选好平台后启动配置，窗口中的计时器会持续更新。</p>
+  <div class="gallery">
+      <div class="gallery-view">
+      <a target="_blank" rel="noopener" href="./Screenshots/macOS/flutter-running.webp">
+        <span class="panel-caption">
+          <span><strong>MacOS · 6–13 s</strong><small data-word="21">Flutter 项目配置 · 运行中</small></span>
+          <span data-word="19">查看原图</span>
+        </span>
+        <img src="./Screenshots/macOS/flutter-running.png" alt="" width="2080" height="1120" decoding="async">
+      </a>
+      <a target="_blank" rel="noopener" href="./Screenshots/macOS/flutter-setup.png">
+      <span class="panel-caption">
+        <span><strong>MacOS</strong><small data-word="17">Flutter 项目配置 · 共享窗口</small></span>
+        <span data-word="19">查看原图</span>
+      </span>
+      <img src="./Screenshots/macOS/flutter-setup.png" alt="" width="2080" height="1584" loading="lazy" decoding="async">
+    </a>
+      <a target="_blank" rel="noopener" href="./Screenshots/Windows/flutter-setup.png">
+      <span class="panel-caption">
+        <span><strong>Windows</strong><small data-word="18">Flutter 项目配置 · 预览模式</small></span>
+        <span data-word="19">查看原图</span>
+      </span>
+      <img src="./Screenshots/Windows/flutter-setup.png" alt="" width="929" height="735" loading="lazy" decoding="async">
+    </a>
+      <a target="_blank" rel="noopener" href="./Screenshots/macOS/custom-actions.png">
+      <span class="panel-caption">
+        <span><strong>MacOS</strong><small data-word="16">Sourcetree 自定义操作列表 · 菜单名称</small></span>
+        <span data-word="19">查看原图</span>
+      </span>
+      <img class="menu-column" src="./Screenshots/macOS/custom-actions.png" alt="" width="462" height="652" loading="lazy" decoding="async">
+    </a>
+      <a target="_blank" rel="noopener" href="./Screenshots/Windows/custom-actions.png">
+        <span class="panel-caption">
+          <span><strong>Windows</strong><small data-word="28">Sourcetree 选项 · 自定义操作</small></span>
+          <span data-word="19">查看原图</span>
+        </span>
+        <img src="./Screenshots/Windows/custom-actions.png" alt="" width="1358" height="1196" loading="lazy" decoding="async">
+        <p data-word="29">Windows 已载入 32 项自定义操作。截图只显示其中一部分，未执行仓库命令。</p>
+      </a>
+      </div>
+      <div class="gallery-rail">
+        <div class="gallery-bar">
+          <span class="counter"></span>
+          <button class="control prev" data-label="22"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button class="control playback"><span class="pause" data-label="24"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></span><span class="play" data-label="25" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7z"/></svg></span></button>
+          <button class="control next" data-label="23"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <div class="gallery-list"></div>
+      </div>
+    </div>
+</section>
+<section id="tools">
+  <div class="bar">
+    <h2><span data-word="0">功能目录</span><output aria-live="polite">13 / 13</output></h2>
+    <label class="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.2 15.2 5.6 5.6"/></svg><input type="search" data-label="3" aria-label="搜索名称或用途" placeholder="搜索名称或用途"><kbd>/</kbd></label>
+  </div>
+  <div class="group"><button class="chip" type="button" aria-pressed="true" data-word="2">全部</button><button type="button" class="chip" aria-pressed="false">仓库管理</button><button type="button" class="chip" aria-pressed="false">打开工程</button><button type="button" class="chip" aria-pressed="false">开发与构建</button></div>
+  <div class="entries">
+  <article class="item" data-group="0" data-zh="只拉取远程代码" data-alt="Pull remote changes" data-search="Pull 只拉取远程代码 Pull remote changes MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#009c86"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="16" width="22" height="10" rx="3" fill="#078779"/><rect x="6" y="17" width="16" height="4" rx="1" fill="#54d5b8"/><path fill="#076e66" d="M11 2h6v8h5L14 19 6 10h5z"/><path fill="#19b999" d="M11 2h3v17L6 10h5z"/><circle cx="21" cy="23" r="1" fill="#c1fff5"/></svg></span><div><h3>Pull</h3><p>只拉取远程代码</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%E2%8F%AC%E5%8F%AA%E6%8B%89%E5%8F%96%E8%BF%9C%E7%A8%8B%E4%BB%A3%E7%A0%81.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%E2%8F%AC%E5%8F%AA%E6%8B%89%E5%8F%96%E8%BF%9C%E7%A8%8B%E4%BB%A3%E7%A0%81.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="0" data-zh="打开远程仓库" data-alt="Open the remote repository" data-search="Remote URL 打开远程仓库 Open the remote repository MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#4476ec"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="7" width="19" height="19" rx="4" fill="#3466de"/><rect x="5" y="10" width="13" height="13" rx="2" fill="#a5d9ff"/><path stroke="#fff" stroke-width="4.5" d="M10 18 21 7"/><path stroke="#1659bf" stroke-width="3" d="M11 17 24 4M16 4h8v8"/></svg></span><div><h3>Remote URL</h3><p>打开远程仓库</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%F0%9F%8C%8D%E6%89%93%E5%BC%80%E8%BF%9C%E7%A8%8B%E4%BB%93%E5%BA%93%E5%9C%B0%E5%9D%80.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%F0%9F%8C%8D%E6%89%93%E5%BC%80%E8%BF%9C%E7%A8%8B%E4%BB%93%E5%BA%93%E5%9C%B0%E5%9D%80.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="0" data-zh="获取远程地址" data-alt="Get the remote address" data-search="Copy URL 获取远程地址 Get the remote address MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#8b59db"><svg viewBox="0 0 28 28" aria-hidden="true"><path stroke="#8050d3" stroke-width="3.3" d="M12 20l-2 2a5 5 0 0 1-7-7l5-5a5 5 0 0 1 7 0"/><path stroke="#cb4bb5" stroke-width="3.3" d="M16 8l2-2a5 5 0 0 1 7 7l-5 5a5 5 0 0 1-7 0"/><path stroke="#5845c7" stroke-width="2.8" d="M10 18l8-8"/></svg></span><div><h3>Copy URL</h3><p>获取远程地址</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%F0%9F%8C%90%E8%8E%B7%E5%8F%96%E8%BF%9C%E7%A8%8B%E4%BB%93%E5%BA%93%E5%9C%B0%E5%9D%80.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%F0%9F%8C%90%E8%8E%B7%E5%8F%96%E8%BF%9C%E7%A8%8B%E4%BB%93%E5%BA%93%E5%9C%B0%E5%9D%80.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="0" data-zh="安装自定义动作，核对菜单和脚本路径。" data-alt="Install and review custom actions" data-search="Action menu 安装自定义动作，核对菜单和脚本路径。 Install and review custom actions MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#ff9319"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="24" height="22" rx="4" fill="#ec8513"/><rect x="4" y="10" width="20" height="13" rx="2" fill="#fff5d9"/><circle cx="6" cy="6.6" r="1.2" fill="#fff"/><circle cx="10" cy="6.6" r="1.2" fill="#ffce69"/><path stroke="#c6610b" stroke-width="2" d="M8 14h8M8 18h5"/><path fill="#c64726" d="M17 15l6 3-6 3z"/></svg></span><div><h3>Action menu</h3><p>安装自定义动作，核对菜单和脚本路径。</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="1" data-zh="打开工作目录" data-alt="Open a terminal in this repository" data-search="Terminal 打开工作目录 Open a terminal in this repository MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#157f95"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="3" width="26" height="22" rx="4" fill="#203246"/><path fill="#40536c" d="M1 10V7a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v3z"/><circle cx="5.5" cy="6.5" r="1.3" fill="#ff8774"/><circle cx="10" cy="6.5" r="1.3" fill="#ffd36c"/><circle cx="14.5" cy="6.5" r="1.3" fill="#77e6a9"/><path stroke="#67eeb2" stroke-width="2.3" d="M7 13l4 4-4 4"/><path stroke="#96dfff" stroke-width="2.3" d="M14 21h6"/></svg></span><div><h3>Terminal</h3><p>打开工作目录</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%E7%94%A8%E7%BB%88%E7%AB%AF%E6%89%93%E5%BC%80.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%E7%94%A8%E7%BB%88%E7%AB%AF%E6%89%93%E5%BC%80.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="1" data-zh="用 VS Code 打开" data-alt="Open the project in VS Code" data-search="VS Code 用 VS Code 打开 Open the project in VS Code MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#128fea"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#196ac2" d="M2 9l4-3 14 12v7L2 12z"/><path fill="#078ceb" d="M2 19v-3L20 2v8L6 22z"/><path fill="#44b9ff" d="M20 2l6 3v18l-6 3z"/></svg></span><div><h3>VS Code</h3><p>用 VS Code 打开</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%E7%94%A8VSCode%E6%89%93%E5%BC%80.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%E7%94%A8VSCode%E6%89%93%E5%BC%80.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="1" data-zh="打开当前 Xcode 工程" data-alt="Open the Xcode project in this folder" data-search="Xcode 打开当前 Xcode 工程 Open the Xcode project in this folder MacOS">
+    <div class="feature"><span class="glyph" style="--badge:#268bf5"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="24" height="23" rx="5" fill="#1477df"/><path fill="#53baff" d="M2 13V8a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v5z"/><path stroke="#b6ebff" stroke-width="1.6" d="M6 19h16M8 22l7-14M20 22l-6-12"/><path stroke="#394e7d" stroke-width="3.8" d="M10 22 21 7"/><path stroke="#dde9ff" stroke-width="4.4" d="M15 4l9 7"/><path stroke="#fff" stroke-width="1.6" d="M15 3l9 7"/></svg></span><div><h3>Xcode</h3><p>打开当前 Xcode 工程</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%EF%BC%88%E5%8F%AA%E6%89%93%E5%BC%80%E5%BD%93%E5%89%8D%E7%9B%AE%E5%BD%95%EF%BC%89%E7%94%A8Xcode%E6%89%93%E5%BC%80.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="1" data-zh="打开 Android Studio" data-alt="Open the project in Android Studio" data-search="Android Studio 打开 Android Studio Open the project in Android Studio MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#13b577"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#20b782"/><path fill="#078c62" d="M2 14h24a12 12 0 0 1-24 0"/><path stroke="#174a78" stroke-width="3.8" d="M8 21l6-14 6 14"/><path stroke="#fff" stroke-width="2.4" d="M8 21l6-14 6 14"/><circle cx="14" cy="7" r="3.8" fill="#2d63bc"/><circle cx="14" cy="7" r="1.5" fill="#fff"/><path stroke="#b5fff4" stroke-width="2" d="M7 14q7 6 14 0"/></svg></span><div><h3>Android Studio</h3><p>打开 Android Studio</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%E7%94%A8Android%20Studio%E6%89%93%E5%BC%80.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%E7%94%A8Android%20Studio%E6%89%93%E5%BC%80.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="2" data-zh="Flutter 项目体检" data-alt="Check your Flutter project" data-search="Flutter Flutter 项目体检 Check your Flutter project MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#159bea"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#1c84db" d="M16 2h9L9 18l-5-5z"/><path fill="#54cafa" d="M16 2h9L14 13H4z"/><path fill="#133f95" d="M14 17l10 9h-9l-5-5z"/><path fill="#04a9eb" d="M17 13h8l-10 10-4-4z"/></svg></span><div><h3>Flutter</h3><p>Flutter 项目体检</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%F0%9F%90%A6Flutter%E9%A1%B9%E7%9B%AE%E4%BD%93%E6%A3%80.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%F0%9F%90%A6Flutter%E9%A1%B9%E7%9B%AE%E4%BD%93%E6%A3%80.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="2" data-zh="收集 Flutter 依赖" data-alt="Collect Flutter project dependencies" data-search="Dependencies 收集 Flutter 依赖 Collect Flutter project dependencies MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#9958eb"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#bc80f6" d="M14 1l12 6.5L14 14 2 7.5z"/><path fill="#9554e0" d="M2 7.5 14 14v13L2 20.5z"/><path fill="#6930b1" d="M14 14 26 7.5v13L14 27z"/><path fill="#ffe1a1" d="M7 4.8l3-1.7 12 6.5v5l-3 1.6v-5z"/></svg></span><div><h3>Dependencies</h3><p>收集 Flutter 依赖</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%E2%9A%99%EF%B8%8F%E6%94%B6%E9%9B%86%E5%BD%93%E5%89%8DFlutter%E5%B7%A5%E7%A8%8B%E7%9A%84%E4%BE%9D%E8%B5%96.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%E2%9A%99%EF%B8%8F%E6%94%B6%E9%9B%86%E5%BD%93%E5%89%8DFlutter%E5%B7%A5%E7%A8%8B%E7%9A%84%E4%BE%9D%E8%B5%96.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="2" data-zh="运行 Flutter 项目" data-alt="Launch a Flutter project" data-search="Run Flutter 运行 Flutter 项目 Launch a Flutter project MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#11ae78"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="#05845f"/><circle cx="14" cy="13" r="11.4" fill="#15b67b"/><path fill="#71ebbd" d="M5 6a11.5 11.5 0 0 1 18 0L5 20z"/><path fill="#fff" d="M11 7.5 21 14 11 20.5z"/></svg></span><div><h3>Run Flutter</h3><p>运行 Flutter 项目</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%F0%9F%90%A6%E6%89%93%E5%BC%80%EF%BC%9A%E8%BF%90%E8%A1%8CFlutter%E9%A1%B9%E7%9B%AE.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%F0%9F%90%A6%E6%89%93%E5%BC%80%EF%BC%9A%E8%BF%90%E8%A1%8CFlutter%E9%A1%B9%E7%9B%AE.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  <article class="item" data-group="2" data-zh="新建 iOS 模拟器" data-alt="Create an iOS simulator" data-search="iOS Simulator 新建 iOS 模拟器 Create an iOS simulator MacOS">
+    <div class="feature"><span class="glyph" style="--badge:#7a64ec"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="1" width="18" height="26" rx="4" fill="#4f42b5"/><rect x="7" y="3" width="14" height="22" rx="2.5" fill="#9986fb"/><path fill="#7866e8" d="M7 20 21 6v16a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3z"/><rect x="11" y="3" width="6" height="2" rx="1" fill="#4f42b5"/><path stroke="#fff" stroke-width="2.4" d="M10 14h8m-4-4v8"/><path stroke="#fff" stroke-width="1.3" d="M12 23h4"/></svg></span><div><h3>iOS Simulator</h3><p>新建 iOS 模拟器</p></div></div>
+    <div class="platform-actions">
+      <button type="button" aria-haspopup="dialog" data-local="../SourceTree@MacOS/【MacOS@SourceTree】➕新建iOS模拟器.command/README.md"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <template><p data-zh="从自定义操作选择「新建 iOS 模拟器」。选择机型和兼容系统，输入名称或保留默认值。核对选择后确认创建。" data-en="Choose New iOS Simulator in Custom Actions. Select a device and compatible runtime, accept or change the name, then confirm."></p></template>
+  </article>
+  <article class="item" data-group="2" data-zh="一键配置 Flutter 项目" data-alt="Configure the project for selected platforms" data-search="Flutter setup 一键配置 Flutter 项目 Configure the project for selected platforms MacOS WindowsOS">
+    <div class="feature"><span class="glyph" style="--badge:#ff9816"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#ec7312" d="M15 2h8l-6 9h8L10 27l2-11H4z"/><path fill="#ffc331" d="M15 2h8L11 16H4zM17 11h8L10 27z"/></svg></span><div><h3>Flutter setup</h3><p>一键配置 Flutter 项目</p></div></div>
+    <div class="platform-actions">
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@MacOS/%E3%80%90MacOS@SourceTree%E3%80%91%F0%9F%9A%80%E4%B8%80%E9%94%AE%E9%85%8D%E7%BD%AEFlutter%E9%A1%B9%E7%9B%AE.command" target="_blank" rel="noopener"><svg class="apple" aria-hidden="true" viewBox="0 0 24 24"><use href="#apple-mark"/></svg>MacOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+      <a href="https://github.com/JobsKits/SourceTree.sh/tree/main/SourceTree@WindowsOS/%E3%80%90WindowsOS@SourceTree%E3%80%91%F0%9F%9A%80%E4%B8%80%E9%94%AE%E9%85%8D%E7%BD%AEFlutter%E9%A1%B9%E7%9B%AE.ps1" target="_blank" rel="noopener"><svg class="windows" aria-hidden="true" viewBox="0 0 24 24"><use href="#windows-mark"/></svg>WindowsOS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6m-11 0h11v11"/></svg></a>
+    </div>
+  </article>
+  </div>
+  <p data-word="4" id="empty" hidden>没有匹配的入口，请切换分类或清空搜索。</p>
+</section>
+<section id="guide"><div class="bar"><h2 data-copy data-zh="配置自定义动作" data-en="Set up a custom action">配置自定义动作</h2><a href="https://github.com/JobsKits/SourceTree.sh/blob/main/README.md" target="_blank" rel="noopener">README ↗</a></div>
+<ol>
+<li><span class="index">01</span><h3 data-copy data-zh="确认平台" data-en="Choose a platform">确认平台</h3><p data-copy data-zh="选择 MacOS 或 Windows 对应的脚本包。先查看菜单安装器会写入的位置。" data-en="Check the destination used by the MacOS or Windows menu installer.">选择 MacOS 或 Windows 对应的脚本包。先查看菜单安装器会写入的位置。</p></li>
+<li><span class="index">02</span><h3 data-copy data-zh="打开仓库" data-en="Open your repository">打开仓库</h3><p data-copy data-zh="在 SourceTree 打开一个本地仓库，确认选中的是目标工作树。" data-en="Select the correct local working tree in SourceTree.">在 SourceTree 打开一个本地仓库，确认选中的是目标工作树。</p></li>
+<li><span class="index">03</span><h3 data-copy data-zh="试一个只读动作" data-en="Start with a read-only action">试一个只读动作</h3><p data-copy data-zh="先查看远程地址。要拉取、回退或打包时，先读动作说明并核对目标分支。" data-en="Look up the remote first. Review the branch before changing repository state.">先查看远程地址。要拉取、回退或打包时，先读动作说明并核对目标分支。</p></li>
+</ol></section>
+<dialog id="feature-guide" aria-labelledby="guide-title">
+  <form method="dialog"><button class="control" data-label="26" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
+  <strong></strong><h3 id="guide-title"></h3><p></p>
+  <a data-word="27" target="_blank" rel="noopener">本地使用说明</a>
+</dialog>
+</main>
+<footer id="end"><span>JobsKits / SourceTree.sh</span><a href="https://github.com/JobsKits/SourceTree.sh" target="_blank" rel="noopener">GitHub ↗</a><a href="./Vendor/LICENSE">Three.js · MIT</a></footer>
+<div class="jump" hidden><a class="control" href="#top" data-label="7" aria-label="回到顶部"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></a><a class="control" href="#end" data-label="8" aria-label="到底部"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a></div>
+<script id="lexicon" type="application/json">{
+  "zh": [
+    "从仓库出发，\n一步打开工具",
+    "把 Git 操作、工程启动和移动端构建放进 SourceTree 自定义菜单。先选平台，再找对应的动作说明。",
+    "功能目录|查看接入指南|全部|搜索名称或用途|没有匹配的入口，请切换分类或清空搜索。|主题|语言|回到顶部|到底部|复位|拖动或使用左右键旋转|跟随系统|白天|黑夜|液态玻璃|界面实拍|Sourcetree 自定义操作列表 · 菜单名称|Flutter 项目配置 · 共享窗口|Flutter 项目配置 · 预览模式|查看原图|选好平台后启动配置，窗口中的计时器会持续更新。|Flutter 项目配置 · 运行中|上张|下张|暂停轮播|播放轮播|关闭|本地使用说明|Sourcetree 选项 · 自定义操作|Windows 已载入 32 项自定义操作。截图只显示其中一部分，未执行仓库命令。",
+    "仓库管理|打开工程|开发与构建"
+  ],
+  "tw": [
+    "從倉庫開啟工具",
+    "倉庫管理  ·  開啟專案  ·  開發與構建",
+    "功能目錄|使用指南|全部|搜尋名稱或用途|找不到相符的項目，請切換分類或清空搜尋。|主題|語言|回到頂部|到底部|重設|拖動或使用方向鍵旋轉|跟隨系統|日間|夜間|液態玻璃|介面實拍|Sourcetree 自訂動作清單 · 選單名稱|Flutter 專案設定 · 共用視窗|Flutter 專案設定 · 預覽模式|檢視原圖|選好平台後啟動設定，視窗中的計時器會持續更新。|Flutter 專案設定 · 執行中|上一張|下一張|暫停輪播|播放輪播|關閉|本機說明|Sourcetree 選項 · 自訂動作|Windows 已載入 32 項自訂動作。截圖只顯示其中一部分，未執行儲存庫指令。",
+    "倉庫管理|開啟專案|開發與構建"
+  ],
+  "bo": [
+    "Git བྱ་སྤྱོད།",
+    "Git  ·  ལས་གཞི།  ·  བཟོ་བ།",
+    "བྱེད་ནུས་དཀར་ཆག|ལམ་སྟོན|ཚང་མ།|འཚོལ་བ།|མ་རྙེད། རིགས་གཞན་ཞིག་འདེམས།|བརྗོད་གཞི།|སྐད་ཡིག|གོང་།|འོག|བསྐྱར་སྒྲིག|འདྲུད་ནས་སྐོར།|མ་ལག|དཀར་པོ།|ནག་པོ།|ཤེལ།|བརྙན་ཡོལ་གྱི་པར།|Sourcetree རང་བཟོའི་བྱ་སྤྱོད། · དཀར་ཆག་གི་མིང་།|Flutter ལས་གཞིའི་སྒྲིག་འགོད། · ཐུན་མོང་གི་སྒེའུ་ཁུང་།|Flutter ལས་གཞིའི་སྒྲིག་འགོད། · སྔོན་ལྟ།|མ་པར་ལ་ལྟ།|སྒྲིག་འགོད་བྱེད་སྐབས་དུས་ཚོད་མངོན།|Flutter · འཁོར་བཞིན་པ།|སྔ་མ།|རྗེས་མ།|མཚམས་འཇོག|འགྲེམ་སྟོན།|སྒོ་རྒྱག|ལམ་སྟོན།|Sourcetree གདམ་ག · རང་བཟོའི་བྱ་སྤྱོད།|Windows སུ་རང་བཟོའི་བྱ་སྤྱོད་ 32 བླུགས་ཡོད། པར་ནང་དེ་དག་ལས་ཁ་ཤས་ལས་མི་སྣང་། མཛོད་ཀྱི་བཀའ་བརྡ་གང་ཡང་ལག་བསྟར་བྱས་མེད།",
+    "Git|ལས་གཞི།|བཟོ་བ།"
+  ],
+  "en": [
+    "Your repository, one click away",
+    "Browse SourceTree menu actions for Git, opening projects and building apps.",
+    "Directory|Guide|All|Search the directory|No match. Try another group or clear the search.|Theme|Language|Top|Bottom|Reset|Drag or use arrow keys to rotate|System|Light|Dark|Glass|Screenshots|Sourcetree custom actions · Menu titles|Flutter project setup · Shared window|Flutter project setup · Preview mode|Full size|Select platforms to start setup. The timer advances while the task runs.|Flutter setup · Running|Previous|Next|Pause slideshow|Play slideshow|Close|Local guide|Sourcetree options · Custom actions|Windows loaded 32 custom actions. The screenshot shows part of the list. No repository commands ran.",
+    "Git|Projects|Build"
+  ],
+  "ja": [
+    "リポジトリから起動",
+    "Git  ·  プロジェクト  ·  ビルド",
+    "機能一覧|使い方|すべて|名前や機能を検索|検索条件を変更してください。|テーマ|言語|先頭|末尾|リセット|ドラッグまたは矢印キーで回転|システム|ライト|ダーク|ガラス|画面写真|Sourcetree カスタムアクション · メニュー名|Flutter プロジェクト設定 · 共通画面|Flutter プロジェクト設定 · プレビューモード|原寸で表示|設定の実行中は経過時間が更新されます。|Flutter 設定中|前へ|次へ|一時停止|再生|閉じる|ローカルガイド|Sourcetree オプション · カスタムアクション|Windows で 32 件のカスタムアクションを読み込みました。画面には一覧の一部が表示されています。リポジトリのコマンドは実行していません。",
+    "Git|プロジェクト|ビルド"
+  ],
+  "fr": [
+    "Actions du dépôt",
+    "Git  ·  Projets  ·  Compilation",
+    "Catalogue|Guide|Tout|Rechercher|Aucun résultat. Changez de catégorie.|Thème|Langue|Haut|Bas|Réinitialiser|Glisser ou utiliser les flèches pour pivoter|Système|Clair|Sombre|Verre|Captures d’écran|Actions personnalisées de Sourcetree · Intitulés|Configuration Flutter · Fenêtre partagée|Configuration Flutter · Mode aperçu|Taille réelle|Le compteur indique le temps écoulé pendant la configuration.|Flutter · En cours|Précédente|Suivante|Pause|Lecture|Fermer|Guide local|Options de Sourcetree · Actions personnalisées|Windows a chargé 32 actions personnalisées. La capture montre une partie de la liste. Aucune commande n’a été exécutée dans le dépôt.",
+    "Git|Projets|Compilation"
+  ],
+  "es": [
+    "Acciones de repositorio",
+    "Git  ·  Proyectos  ·  Compilación",
+    "Catálogo|Guía|Todo|Buscar|Sin resultados. Cambia de categoría.|Tema|Idioma|Inicio|Final|Restablecer|Arrastra o usa las flechas para girar|Sistema|Claro|Oscuro|Cristal|Capturas de pantalla|Acciones personalizadas de Sourcetree · Nombres|Configuración de Flutter · Ventana compartida|Configuración de Flutter · Vista previa|Tamaño original|El contador muestra el tiempo transcurrido durante la configuración.|Flutter · En curso|Anterior|Siguiente|Pausar|Reproducir|Cerrar|Guía local|Opciones de Sourcetree · Acciones personalizadas|Windows cargó 32 acciones personalizadas. La captura muestra parte de la lista. No se ejecutaron comandos en el repositorio.",
+    "Git|Proyectos|Compilación"
+  ],
+  "de": [
+    "Aktionen im Repository",
+    "Git  ·  Projekte  ·  Build",
+    "Übersicht|Anleitung|Alle|Suchen|Keine Treffer. Andere Kategorie wählen.|Design|Sprache|Nach oben|Nach unten|Zurücksetzen|Ziehen oder mit Pfeiltasten drehen|System|Hell|Dunkel|Glas|Bildschirmfotos|Eigene Aktionen in Sourcetree · Menütitel|Flutter-Projekt einrichten · Gemeinsames Fenster|Flutter-Projekt einrichten · Vorschau|Originalgröße|Während der Einrichtung wird die verstrichene Zeit angezeigt.|Flutter · Läuft|Zurück|Weiter|Anhalten|Abspielen|Schließen|Lokale Anleitung|Sourcetree-Optionen · Eigene Aktionen|Windows hat 32 eigene Aktionen geladen. Das Bild zeigt einen Ausschnitt der Liste. Im Repository wurden keine Befehle ausgeführt.",
+    "Git|Projekte|Build"
+  ],
+  "ru": [
+    "Меню репозитория",
+    "Git  ·  Проекты  ·  Сборка",
+    "Каталог|Инструкция|Все|Поиск|Ничего не найдено. Смените категорию.|Тема|Язык|Наверх|Вниз|Сбросить|Вращайте мышью или стрелками|Системная|Светлая|Тёмная|Стекло|Снимки экрана|Пользовательские действия Sourcetree · Названия|Настройка Flutter · Общее окно|Настройка Flutter · Предпросмотр|Исходный размер|Таймер показывает время с начала настройки.|Flutter · Выполняется|Назад|Далее|Пауза|Воспроизвести|Закрыть|Локальная справка|Настройки Sourcetree · Пользовательские действия|В Windows загружены 32 пользовательских действия. На снимке показана часть списка. Команды в репозитории не выполнялись.",
+    "Git|Проекты|Сборка"
+  ],
+  "ko": [
+    "저장소 바로가기",
+    "Git  ·  프로젝트  ·  빌드",
+    "기능 목록|사용 안내|전체|이름 또는 용도 검색|검색 결과가 없습니다. 다른 분류를 선택하세요.|테마|언어|맨 위|맨 아래|초기화|드래그하거나 방향키로 회전|시스템|라이트|다크|유리|실행 화면|Sourcetree 사용자 지정 작업 · 메뉴 이름|Flutter 프로젝트 설정 · 공용 창|Flutter 프로젝트 설정 · 미리 보기|원본 보기|설정이 진행되는 동안 경과 시간이 표시됩니다.|Flutter 설정 중|이전|다음|일시 정지|재생|닫기|로컬 안내|Sourcetree 옵션 · 사용자 지정 작업|Windows에서 사용자 지정 작업 32개를 불러왔습니다. 화면에는 목록의 일부만 표시됩니다. 저장소 명령은 실행하지 않았습니다.",
+    "Git|프로젝트|빌드"
+  ]
+}</script>
+</body>
+</html>

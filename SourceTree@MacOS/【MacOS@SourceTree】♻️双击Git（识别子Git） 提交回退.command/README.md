@@ -21,6 +21,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：71（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 > 将选定目标之后的 [**Git**](https://git-scm.com/) 提交在本地撤回，保留索引和工作区供重新审阅。[**Sourcetree**](https://www.sourcetreeapp.com/) 自定义动作只允许 `soft`；各远端当前分支快照不同时，转交独立终端明确选择。破坏性的 `hard` 模式仅在直接终端运行并输入 `YES` 后执行。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、功能与运行边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -123,7 +125,7 @@ flowchart TD
 - `hard` 会覆盖工作区的已跟踪内容，也可能清除挡住目标已跟踪路径的未跟踪文件或目录。请先留存需要的内容；`YES` 只是执行门禁，不提供内容备份。
 - 每次日志独立保存为系统临时目录中的 `【MacOS@SourceTree】♻️双击Git（识别子Git） 提交回退.年月日-时分秒.进程号.log`，含仓库、目标提交、执行结果和失败信息。首屏会显示本次完整日志位置；Sourcetree 启动器与承接终端各有自己的日志，不互相覆盖。
 - Git 执行、输出过滤或日志写入失败时返回非零状态；Git 自身失败优先保留它的原始退出码，失败后不打印回退成功。
-- 本次远端别名回归入口见 [CommitReset.Tests.zsh](../Tests/【MacOS】CommitReset.Tests.zsh/README.md)，只在临时仓库执行真实 soft 回退；生产仓库只做引用与祖先关系的只读预检。
+- 本次远端别名回归只在临时仓库执行真实 soft 回退；生产仓库只做引用与祖先关系的只读预检。
 - 自动化验证使用隔离临时仓库，覆盖自定义 upstream、双远端与显式引用、嵌套独立仓库、子模块、链接工作树、索引 / 工作区及父仓保护、环境隔离、交互期间变化、无净变化、历史分叉与确认取消；脚本另做 `zsh -n`。菜单承接已在现有 Sourcetree 中核验，实际目标仍由运行者在终端明确选择。
 
 **终端配色保护：** 独立运行时，在支持完整保存与恢复配色的交互终端中临时使用黑底白字及统一强调色；正常结束、失败或可捕获中断后恢复进入前的配色，不修改终端全局偏好或 Shell 启动配置。不支持完整保护、无交互终端、`NO_COLOR`、既有纯文本模式和 Sourcetree 场景不切换配色，并沿用纯文本输出约定。强制终止（如 `kill -9`）无法由脚本自身保证恢复，请使用运行时显示的独立恢复入口。

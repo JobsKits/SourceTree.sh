@@ -770,6 +770,8 @@ jobs_terminal_style_bootstrap() {
        env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
         return 0
     fi
+    # Apple 终端支持 ANSI 文字颜色，跳过可能失答并吞掉按键的调色板查询。
+    [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 0
     case ${JOBS_TERMINAL_STYLE_OWNER:-} in
         ''|*[!0-9]*) ;;
         *)
@@ -1612,7 +1614,7 @@ jobs_fzf_ensure() {
     command_status=("${pipestatus[@]}")
     result=${command_status[1]}
     log_result=${command_status[2]}
-    if (( log_result != 0 )); then print -u2 -r -- "✖ fzf 输出记录失败，退出码 $log_result；未继续重试或报告就绪。"; return "$log_result"; fi
+    if (( log_result != 0 )); then jobs_prompt_output print -u2 -r -- "✖ fzf 输出记录失败，退出码 $log_result；未继续重试或报告就绪。"; return "$log_result"; fi
     if (( result == 0 )); then
       rehash
       if jobs_fzf_find; then jobs_fzf_note "✔ fzf 已通过版本与菜单选项复检：$JOBS_FZF_BIN"; return 0; fi
@@ -2350,6 +2352,17 @@ function run(argv) {
   var pullScriptPath = argv[3] + '/SourceTree@MacOS/' + pullScriptName + '/' + pullScriptName;
   var pullDefault = { target: pullScriptPath, params: '$REPO', name: '⏬只拉取远程代码（终端）', repoAction: true, fileAction: false, separateWindow: false, showFullOutput: false, logAction: false, shortcutKeyCode: -1, shortcutKeyModifiers: 0, shortcutKeyDisplay: '' };
   if (!templates.some(function(item) { return canonical(item.target) === pullScriptPath; })) templates.push(pullDefault);
+  var simulatorActions = ['iOS', 'Android', '鸿蒙'].map(function(platform) {
+    var script = '【MacOS@SourceTree】➕新建' + platform + '模拟器.command';
+    var target = runtimeRoot + '/SourceTree@MacOS/' + script + '/' + script;
+    var item = templates.filter(function(action) { return canonical(action.target) === target; })[0];
+    if (!item) {
+      item = { target: target, name: '➕新建 ' + platform + ' 模拟器', separateWindow: false, showFullOutput: true, logAction: false, shortcutKeyCode: -1, shortcutKeyModifiers: 0, shortcutKeyDisplay: '' };
+      templates.push(item);
+    }
+    Object.assign(item, { params: '$REPO', repoAction: true, fileAction: false });
+    return script;
+  });
   var ohosScriptName = '【MacOS@SourceTree】📦双击打包Flutter.ohos.command';
   var ohosScriptPath = argv[3] + '/SourceTree@MacOS/' + ohosScriptName + '/' + ohosScriptName;
   var ohosDefault = { target: ohosScriptPath, params: '$REPO --target all --mode release', name: '📦打包生成HAP+APP文件（Flutter.ohos）', repoAction: true, fileAction: false, separateWindow: true, showFullOutput: true, logAction: false, shortcutKeyCode: -1, shortcutKeyModifiers: 0, shortcutKeyDisplay: '' };
@@ -2482,6 +2495,7 @@ function run(argv) {
     '【MacOS@SourceTree】用终端打开.command',
     flutterSetupScriptName,
     '【MacOS@SourceTree】🐦打开：运行Flutter项目.command',
+    simulatorActions[0], simulatorActions[1], simulatorActions[2],
     '【MacOS@SourceTree】🌍打开远程仓库地址.command',
     // Git 与地址：获取、拉取、推送、回退。
     '【MacOS@SourceTree】🌐获取远程仓库地址.command',

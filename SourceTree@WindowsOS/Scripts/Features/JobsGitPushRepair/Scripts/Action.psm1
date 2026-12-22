@@ -214,17 +214,17 @@ function Select-JobsPushRemote {
     if (-not $fzf) { throw '多个远端需要 fzf；请准备 fzf，或使用 -Remote 显式指定，未安装任何依赖。' }
     & $fzf.Source --version | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'fzf 不可用，请修复选择器或显式指定 -Remote。' }
-    $rows = @('取消本轮') + @($Remotes)
+    $rows = @($Remotes)
     $keys = @('FZF_DEFAULT_OPTS','FZF_DEFAULT_OPTS_FILE','FZF_DEFAULT_COMMAND','FZF_DEFAULT_COMMAND_FILE')
     $saved = @{}
     foreach ($key in $keys) { $saved[$key]=[Environment]::GetEnvironmentVariable($key,'Process');[Environment]::SetEnvironmentVariable($key,$null,'Process') }
     try {
-        $selection = @($rows | & $fzf.Source --no-multi --reverse --prompt '推送线路 > ' --header '回车选择；默认取消；Esc / Ctrl+C 取消')
+        $selection = @($rows | & $fzf.Source --no-multi --reverse --prompt '推送线路 > ' --header '回车选择；Esc / Ctrl+C 取消')
         $selectCode = $LASTEXITCODE
     } finally {
         foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key,$saved[$key],'Process') }
     }
-    if ($selectCode -in @(1,130) -or $selection.Count -eq 0 -or $selection[0] -ceq '取消本轮') { throw '已取消，没有执行修复或推送。' }
+    if ($selectCode -in @(1,130) -or $selection.Count -eq 0) { throw '已取消，没有执行修复或推送。' }
     if ($selectCode -ne 0 -or $selection.Count -ne 1 -or $selection[0] -cnotin $Remotes) { throw '远端选择器返回异常，已停止。' }
     return $selection[0]
 }

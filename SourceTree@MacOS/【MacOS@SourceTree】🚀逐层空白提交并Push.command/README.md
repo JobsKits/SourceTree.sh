@@ -38,6 +38,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：105（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 > 用一次 [**Sourcetree**](https://www.sourcetreeapp.com/) 自定义动作，递归发现当前仓库管理的子仓，按“子仓提交、子仓推送、父仓更新 gitlink”的顺序由内向外处理，直到最外层 [**Git**](https://git-scm.com/) 仓库。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本用途 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -241,11 +243,7 @@ Sourcetree 动作现在只负责打开 Terminal.app；实际 Git 流程在独立
 
 仓库本地码云分支覆盖的隔离验证包括双端 `main` 同提交且不重建已删除的 `gitee`、合法多层分支名、空值回退、忽略全局同名配置、作用范围保持、非法分支名及配置读取失败停止；本地分支集合与原有 upstream 保持，OC 独立快照门禁仍阻断。
 
-远端别名回归使用真实脚本函数和临时 bare 仓库，覆盖 `Github` / `码云`、旧名称、任意别名、候选歧义、无 URL 残留配置及映射冲突。传输仅允许本地 `file` 协议，不访问或推送业务仓库；日志位置在运行结束时打印。在本脚本目录执行：
-
-```shell
-/bin/zsh '../Tests/【MacOS】LayeredPushRemoteAliases.Tests.zsh/【MacOS】LayeredPushRemoteAliases.Tests.zsh'
-```
+远端别名回归使用真实脚本函数和临时 bare 仓库，覆盖 `Github` / `码云`、旧名称、任意别名、候选歧义、无 URL 残留配置及映射冲突。传输仅允许本地 `file` 协议，不访问或推送业务仓库；日志位置在运行结束时打印。在本脚本目录执行。
 
 退出码验证覆盖源码在运行中被覆盖、正常完成、Git hook 拒绝和无效路径。父仓及两个子模块的隔离验证覆盖中断后续跑、从头执行、已完成仓库的文件 / 分支 / HEAD / 配置变化、损坏状态及旧日志迁移，并核对被跳过仓库没有重复 fetch / push、最终父仓 gitlink 和各远端提交一致。代理逻辑通过隔离优先级验证，并对故障仓库进行只读 `ls-remote` 验证；未执行该业务仓库的提交或推送。
 

@@ -21,6 +21,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：33（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 为 [**Sourcetree**](https://www.sourcetreeapp.com/) 自定义动作选择明确的现有工程或工作区，用 [**Xcode**](https://developer.apple.com/xcode) 打开。默认仅执行工程打开；项目 Pods 安装仍使用独立 Pod Install 动作。实际打开需要健康完整 Xcode，缺失时只准备这一必要工具。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行方式 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->

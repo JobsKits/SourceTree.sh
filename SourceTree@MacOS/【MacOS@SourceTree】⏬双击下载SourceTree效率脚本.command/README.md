@@ -22,6 +22,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：18（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 从 [**JobsKits 脚本仓库**](https://github.com/JobsKits/SourceTree.sh) 下载 [**Sourcetree**](https://www.sourcetreeapp.com/) 效率脚本。下载、语法及结构校验完成后才替换下载检出目录，旧内容完整保存在同级备份。
 
 这是下载配置用的独立脚本，通过双击或终端运行，不挂入 Sourcetree 自定义菜单。脚本文件与既有调用能力保留，菜单安装器会排除旧配置中的此动作。

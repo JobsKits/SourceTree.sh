@@ -23,7 +23,11 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：35（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 这是 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Flutter**](https://flutter.dev/) 工程动作。将自有 Dart 文件中 `package:` 指令内的 URI 编码 Unicode 路径还原为 UTF-8 字符，并保存原始文件。
+
+检查 `package:` 路径时，兼容单引号和双引号形式的 `import`、`export` 与 `part`。文件归属检查、备份和生成文件排除规则保持不变。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行方式 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

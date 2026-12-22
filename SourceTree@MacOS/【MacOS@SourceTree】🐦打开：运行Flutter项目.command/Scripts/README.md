@@ -7,18 +7,23 @@
 <details>
 <summary>📚 目录（点击展开 / 收起）</summary>
 
-- [一、文件与入口](#jobs-toc-heading-1)
-- [二、操作与边界](#jobs-toc-heading-2)
-  - [SDK获取前网络检测](#jobs-toc-heading-3)
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、文件与入口](#jobs-toc-heading-2)
+- [二、操作与边界](#jobs-toc-heading-3)
+  - [SDK获取前网络检测](#jobs-toc-heading-4)
 
 </details>
 <!-- jobs-toc:end -->
 
 ---
 
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
+
+> 当前总行数：17（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 本目录是 [Sourcetree 运行入口](../README.md) 的标准回退资源，完整动作目录可独立复制。保留工程 `setup.command` 优先；没有工程脚本时，由上层入口相对定位这里的运行器，不读取其它仓库或已安装的扩展。
 
-## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、文件与入口 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、文件与入口 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 文件 | 职责 |
 | --- | --- |
@@ -31,7 +36,7 @@
 /bin/zsh 【MacOS】RunFlutterProject.zsh/【MacOS】RunFlutterProject.zsh --project "<Flutter 工程目录>"
 ```
 
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、操作与边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、操作与边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 先展示绿色自述，直接回车继续，非空输入会重新提示，`Ctrl+C` 取消。设备选择、已有模拟器启动及缺失时的型号 / 系统镜像初始化均在独立终端中处理；下载和创建前确认，取消不继续业务。项目 SDK 缺失时沿原 FVM 流程确认，不静默切换全局 SDK。
 
@@ -44,6 +49,6 @@
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>
 
 
-### <span id="jobs-toc-heading-3" data-jobs-toc="v2">SDK获取前网络检测</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-4" data-jobs-toc="v2">SDK获取前网络检测</span><!-- jobs-toc:heading-end -->
 
 Flutter SDK 源码、Dart 首次补齐、设备发现公共组件及目标平台制品获取前，先以目标版本/engine/架构的小Range正文核对来源与现有网络路线；显式源和代理（包含空值）保留。AUTO只在获准的官方/CFUG等价公开对象及当前已配置网络中选择，配置仅传当前SDK子进程，不持久修改Shell、Git或系统代理。健康本地Dart缓存可直接复用；获取失败自动使路线缓存失效并持续退避重测，Ctrl+C结束。构建、运行及项目依赖业务不因SDK网络错误被整段重放。

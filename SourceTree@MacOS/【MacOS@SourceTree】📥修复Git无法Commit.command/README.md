@@ -47,14 +47,18 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-> 这是一个挂载到 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Git**](https://git-scm.com/) Commit 修复动作。脚本把“无法 Commit”拆成 8 个独立场景；默认识别文件与同名目录互换，以及缺失旧文件已暂存删除／迁移的情况，只处理旧文件删除，保护已有暂存选择；其它情况沿用完整修复流程。任一安全前提不成立就停止。
+> 当前总行数：213（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+> 这是一个挂载到 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Git**](https://git-scm.com/) Commit 修复动作。
+
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本覆盖的故障场景与成因 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
+
+> 脚本把“无法 Commit”拆成 8 个独立场景；默认识别文件与同名目录互换，以及缺失旧文件已暂存删除／迁移的情况，只处理旧文件删除，保护已有暂存选择；其它情况沿用完整修复流程。任一安全前提不成立就停止。
 
 - 默认自动判断：`HEAD` 中的普通文件已变成同名真实目录、目录已暂存为同名普通文件，或缺失旧文件已从索引中删除时，进入旧路径精确修复；已暂存的普通文档迁移同样可识别。已完成的删除不会重复暂存，保留原索引。
 - `--repair-paths`：显式限定为旧路径精确修复，不加入新目录内容，也不暂存无关修改；适合 `pathspec ... did not match any files` 或 `not removing ... recursively without -r`。
 - `--repair-filters`：仅检查并修复本仓目录过滤器；使用实际可用的稳定 Node 入口，保留索引、正文、子模块与全局配置。
 - `--stage-all`：显式使用完整修复流程，C06 会暂存当前仓库全部未忽略改动，包括原来未暂存的修改；运行前需确认该范围。参数与示例见[运行方式](#run-modes)。
-
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本覆盖的故障场景与成因 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 编号 | 故障现象 | 出现原因 | 独立处理 | 通过判据 |
 | --- | --- | --- | --- | --- |
@@ -394,7 +398,7 @@ C07 只验证所选模式下的索引入口：精确模式检查索引可读且�
 
 Git 索引由外部脚本修改后，Sourcetree 界面可能仍缓存旧文件列表。刷新后才能看到真实暂存状态。
 
-`pathspec ... did not match any files` 尤其可能说明旧路径已经暂存删除，而 Sourcetree 仍重复调用旧的 `git rm` 列表。例如根目录报告已经迁到 `项目相关报告/` 并显示为暂存重命名，Git 已经记录了旧路径删除；无需重新创建旧文件，也无需再次暂存旧删除路径。默认入口现在会识别这种情况并保留索引；刷新“文件状态”、取消旧选择后，直接核对并提交已暂存内容；仍显示旧列表时关闭并重新打开该仓库。脚本不改写 Sourcetree 的待执行队列，不能承诺旧窗口自动刷新。不要执行 `git rm -r -f`，它可能删除现在已经存在的新目录内容。
+`pathspec ... did not match any files` 尤其可能说明旧路径已经暂存删除，而 Sourcetree 仍重复调用旧的 `git rm` 列表。例如根目录报告已经迁到 `.项目相关报告/` 并显示为暂存重命名，Git 已经记录了旧路径删除；无需重新创建旧文件，也无需再次暂存旧删除路径。默认入口现在会识别这种情况并保留索引；刷新“文件状态”、取消旧选择后，直接核对并提交已暂存内容；仍显示旧列表时关闭并重新打开该仓库。脚本不改写 Sourcetree 的待执行队列，不能承诺旧窗口自动刷新。不要执行 `git rm -r -f`，它可能删除现在已经存在的新目录内容。
 
 ### <span id="jobs-toc-heading-30" data-jobs-toc="v2">8.6、为什么运行后新目录中的文件仍未暂存？ <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
@@ -406,7 +410,7 @@ Git 索引由外部脚本修改后，Sourcetree 界面可能仍缓存旧文件�
 
 ### <span id="jobs-toc-heading-32" data-jobs-toc="v2">8.8、验证范围 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-脚本使用 `zsh -n` 检查语法；完整流程的既有隔离验证覆盖 C01–C07、父仓暂存而脏子模块内容保留、绝对 gitdir 解析、linked worktree 共用 `modules/` 路径、已存在 alias gitdir 的保护、活锁保留、残留锁归档，以及非交互确认门禁。[路径修复回归](../Tests/【MacOS】CommitPathRepair.Tests.zsh/README.md)覆盖文件变目录、普通删除、旧路径与重复执行、部分暂存与 flags、特殊路径、符号链接、索引备份、冲突和锁停止、linked worktree、默认已暂存文档迁移／删除及 `--stage-all` 兼容；另以真实中文脚本名复现先 `add -f` 两子项再 `rm` 失败，验证默认／显式精确入口的索引字节、部分暂存和工作区保全，并拒绝把相似前缀目录误认作已暂存替换。隔离索引验证不代替真实 Sourcetree 提交；Hook、签名与生产远端初始化仍按实际错误另行处理。
+脚本使用 `zsh -n` 检查语法；完整流程的既有隔离验证覆盖 C01–C07、父仓暂存而脏子模块内容保留、绝对 gitdir 解析、linked worktree 共用 `modules/` 路径、已存在 alias gitdir 的保护、活锁保留、残留锁归档，以及非交互确认门禁。路径修复回归覆盖文件变目录、普通删除、旧路径与重复执行、部分暂存与 flags、特殊路径、符号链接、索引备份、冲突和锁停止、linked worktree、默认已暂存文档迁移／删除及 `--stage-all` 兼容；另以真实中文脚本名复现先 `add -f` 两子项再 `rm` 失败，验证默认／显式精确入口的索引字节、部分暂存和工作区保全，并拒绝把相似前缀目录误认作已暂存替换。隔离索引验证不代替真实 Sourcetree 提交；Hook、签名与生产远端初始化仍按实际错误另行处理。
 
 **终端配色保护：** 独立运行时，在支持完整保存与恢复配色的交互终端中临时使用黑底白字及统一强调色；正常结束、失败或可捕获中断后恢复进入前的配色，不修改终端全局偏好或 Shell 启动配置。不支持完整保护、无交互终端、`NO_COLOR`、既有纯文本模式和 Sourcetree 场景不切换配色，并沿用纯文本输出约定。强制终止（如 `kill -9`）无法由脚本自身保证恢复，请使用运行时显示的独立恢复入口。
 

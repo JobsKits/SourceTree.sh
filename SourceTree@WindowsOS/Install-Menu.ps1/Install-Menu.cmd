@@ -22,7 +22,7 @@ if "%JOBS_TERMINAL_STYLE_WINDOWS_OWNER%"=="PLAIN" (
 setlocal %JOBS_TERMINAL_STYLE_BODY_DELAYED%
 rem END JOBS_TERMINAL_STYLE_V1
 setlocal DisableDelayedExpansion
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-Menu.ps1/Install-Menu.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-Menu.ps1" %*
 set "JOBS_EXIT=%ERRORLEVEL%"
 pause
 call :__JobsTerminalStyleStop & exit /b %JOBS_EXIT%

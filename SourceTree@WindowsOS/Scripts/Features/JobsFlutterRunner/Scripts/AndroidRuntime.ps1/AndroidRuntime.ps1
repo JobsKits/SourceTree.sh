@@ -685,15 +685,67 @@ function Get-JobsAndroidAvdHome {
     if ($env:ANDROID_USER_HOME) { return Join-Path $env:ANDROID_USER_HOME 'avd' }
     return Join-Path ([Environment]::GetFolderPath('UserProfile')) '.android/avd'
 }
+function Clear-JobsAndroidPendingKeys {
+    if ([Console]::IsInputRedirected) { return }
+    $delay = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } else { Start-Sleep -Milliseconds 10 }
+    } while ($delay.ElapsedMilliseconds -lt 150)
+}
+# 原生控制台区分方向键、空回车和 EOF，部分输入不会混入名称。
+function Read-JobsAndroidNameInput {
+    param([string]$Prompt)
+    if ([Console]::IsInputRedirected) { return Read-JobsRunnerInput $Prompt }
+    Write-JobsEnterChoiceText ($Prompt + '：') -NoNewline -Question
+    $buffer = New-Object Text.StringBuilder
+    while ($true) {
+        $key = [Console]::ReadKey($true)
+        if ($key.Key -eq [ConsoleKey]::LeftArrow) {
+            [Console]::WriteLine()
+            Clear-JobsAndroidPendingKeys
+            return $null
+        }
+        if ($key.Key -eq [ConsoleKey]::Escape -or [int]$key.KeyChar -in @(3,4,26)) {
+            throw [OperationCanceledException]::new('已取消。')
+        }
+        if ($key.Key -eq [ConsoleKey]::Enter) { [Console]::WriteLine(); return $buffer.ToString() }
+        if ($key.Key -eq [ConsoleKey]::Backspace) {
+            if ($buffer.Length) { $buffer.Length--; [Console]::Write("`b `b") }
+        } elseif (-not [char]::IsControl($key.KeyChar)) {
+            [void]$buffer.Append($key.KeyChar)
+            [Console]::Write($key.KeyChar)
+        }
+    }
+}
 function New-JobsAndroidAvdName {
     param([string]$Device, [string]$Image, [string[]]$Existing, [string]$AvdHome)
     $api = 'API'
     if ($Image -match ';android-(\d+(?:\.\d+)?(?:-ext\d+)?);') { $api = 'API' + $Matches[1] }
     for ($attempt = 0; $attempt -lt 8; $attempt++) {
-        $name = 'Jobs_' + ($Device -replace '[^a-zA-Z0-9_.-]', '_') + '_' + $api + '_' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $prefix = 'Jobs_' + ($Device -replace '[^a-zA-Z0-9_.-]', '_') + '_' + $api
+        $name = $prefix.Substring(0, [Math]::Min(71, $prefix.Length)) + '_' + [guid]::NewGuid().ToString('N').Substring(0, 8)
         if ($name -notin $Existing -and -not (Test-Path -LiteralPath (Join-Path $AvdHome ($name + '.ini'))) -and -not (Test-Path -LiteralPath (Join-Path $AvdHome ($name + '.avd')))) { return $name }
     }
     throw '无法生成未占用的 AVD 名称。'
+}
+function Read-JobsAndroidAvdName {
+    param([string]$Device, [string]$Image, [string[]]$Existing, [string]$AvdHome)
+    $proposed = New-JobsAndroidAvdName $Device $Image $Existing $AvdHome
+    while ($true) {
+        $name = Read-JobsAndroidNameInput ("模拟器名称（回车使用 $proposed，← 返回系统，Esc / Ctrl+C 取消）")
+        if ($null -eq $name) { return $null }
+        if ($name.Length -eq 0) { $name = $proposed }
+        if ($name -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\z' -or $name.EndsWith('.') -or $name -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') {
+            Write-Warning 'AVD 名称须为 1–80 位英文字母、数字、下划线、点或连字符，首位为字母或数字，不能以点结尾或使用 Windows 保留名。'
+            continue
+        }
+        if ($name -in $Existing -or (Test-Path -LiteralPath (Join-Path $AvdHome ($name + '.ini'))) -or (Test-Path -LiteralPath (Join-Path $AvdHome ($name + '.avd')))) {
+            Write-Warning ('已有同名 AVD 或遗留文件，请换个名称。' + $name)
+            if ($name -ieq $proposed) { $proposed = New-JobsAndroidAvdName $Device $Image $Existing $AvdHome }
+            continue
+        }
+        return $name
+    }
 }
 function Test-JobsAndroidBoot {
     param([string]$Adb, [string]$Serial, [string]$ExpectedName)

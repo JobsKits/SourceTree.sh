@@ -436,7 +436,8 @@ function Merge-JobsWindowsMenu {
     $doc.XmlResolver=$null
     if($Existing){$doc.LoadXml($Existing)}else{$doc.LoadXml('<?xml version="1.0" encoding="utf-8"?><ArrayOfCustomAction xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>')}
     if($doc.DocumentElement.Name -ne 'ArrayOfCustomAction' -or $doc.DocumentType){throw '菜单XML结构不匹配，保留原文件。'}
-    $actions=@(Get-Content -LiteralPath (Join-Path $Root 'actions.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+    # Windows PowerShell 5.1 整体返回 JSON 数组，先求值再枚举，避免将整份清单当成一个动作。
+    $actions = @((Get-Content -LiteralPath (Join-Path $Root 'actions.json') -Raw -Encoding UTF8 | ConvertFrom-Json))
     $newSetup=$null
     foreach($action in $actions){
         $scriptPath=[IO.Path]::GetFullPath((Join-Path $Root $action.Script))
@@ -499,7 +500,7 @@ function Invoke-JobsMenu {
     if($beforeHash){$existing=[IO.File]::ReadAllText($config)}
     $merged=Merge-JobsWindowsMenu $existing (Split-Path -Parent $PSScriptRoot)
     if($Mode -eq 'Preview'){Write-Output $merged;return}
-    Write-JobsEnterChoiceText ('将登记 '+@(Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'actions.json') -Raw -Encoding UTF8|ConvertFrom-Json).Count+' 个动作；目标：'+$config)
+    Write-JobsEnterChoiceText ('将登记 '+@((Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'actions.json') -Raw -Encoding UTF8 | ConvertFrom-Json)).Count+' 个动作；目标：'+$config)
     $answer = Read-JobsEnterChoiceHost '按回车写入菜单；输入其它内容或按 Ctrl+C 取消'
     if ($null -eq $answer -or $answer -ne '') { throw '已取消。' }
     if((Get-JobsMenuHash $config) -cne $beforeHash){throw '配置并发变化，停止。'}

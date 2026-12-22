@@ -18,11 +18,15 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：14（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 终端 Flutter 项目运行器；明确项目、准备环境和设备、建立独立 launchd 会话并查看日志。--worker 为受控后台协议，不重复读取终端确认。
+
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、调用与依赖 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 自动获取公开 Flutter SDK 时，按当前网络出口选择已验证的路线。只有中国大陆出口优先使用可信大陆镜像。境外和地区未知时只测官方线路，慢速和失败重试也遵守地区限制。显式源、代理及空值保持原样。
 
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、调用与依赖 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
+交互终端的自述、确认、阶段、成功、警告和错误会按状态着色。设置 `JOBS_SOURCETREE_COLOR=auto` 可沿用终端原有的 `NO_COLOR`。后台任务、日志和重定向保留纯文本。
 
 在本包目录执行，完整保留上级功能目录及源码：
 

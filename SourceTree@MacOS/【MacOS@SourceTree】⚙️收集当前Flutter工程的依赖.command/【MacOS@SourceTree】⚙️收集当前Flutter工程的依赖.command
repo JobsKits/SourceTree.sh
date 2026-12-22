@@ -275,11 +275,37 @@ jobs_brew_release_route() {
 }
 # <<< Jobs Homebrew regional downloads <<<
 
+# 菜单只为当前 Apple Terminal 会话启用配色，保留指向文件和后台的输出约定。
+jobs_st_prepare_color() {
+  # 冷启动的 Terminal 会继承启动器的环境。只把菜单设置纯文本前的原值传给它。
+  typeset -ga JOBS_ST_TERMINAL_ENV=(-u NO_COLOR -u FORCE_COLOR -u CLICOLOR -u ANSI_COLORS_DISABLED -u npm_config_color -u PLAIN_OUTPUT)
+  local color_key
+  for color_key in NO_COLOR FORCE_COLOR CLICOLOR ANSI_COLORS_DISABLED npm_config_color PLAIN_OUTPUT; do
+    [[ ${parameters[$color_key]-} != *export* ]] || JOBS_ST_TERMINAL_ENV+=("$color_key=${(P)color_key}")
+  done
+  [[ $ZSH_EVAL_CONTEXT != *:file* && -t 0 && -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]] || return 0
+  [[ "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 0
+  case "${JOBS_SOURCETREE_COLOR:-terminal}" in
+    never) export NO_COLOR=1 ;;
+    terminal)
+      [[ "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ]] || return 0
+      /usr/bin/env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 0
+      unset NO_COLOR
+      ;;
+  esac
+}
+jobs_st_prepare_color
+
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
     # 无法可靠保存原色时，沿用脚本已有的纯文本约定。
     jobs_terminal_style_plain() {
+        # 不能切换调色板时，仅为交互自述保留 ANSI。
+        if [[ -t 1 && -z "${NO_COLOR+x}" && "${PLAIN_OUTPUT:-0}" != 1 && -n "${TERM:-}" && "$TERM" != dumb ]] &&
+           (( $(/usr/bin/tput colors 2>/dev/null || echo 0) >= 8 )); then
+            export JOBS_INTRO_ANSI=1
+        fi
         PLAIN_OUTPUT=1
         NO_COLOR=1
         FORCE_COLOR=0
@@ -776,6 +802,8 @@ jobs_terminal_style_bootstrap() {
        env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
         return 0
     fi
+    # Apple 终端支持 ANSI 文字颜色，跳过可能失答并吞掉按键的调色板查询。
+    [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 0
     case ${JOBS_TERMINAL_STYLE_OWNER:-} in
         ''|*[!0-9]*) ;;
         *)
@@ -1136,6 +1164,14 @@ jobs_prompt_tee() {
     if IFS= read -r jobs_prompt_line; then jobs_prompt_newline=1; else jobs_prompt_newline=0; [ -n "$jobs_prompt_line" ] || break; fi
     if [ "$jobs_prompt_newline" = 1 ]; then
       { printf '%s\n' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
+      # 仅给动作窗口的状态行加图标，文件仍保留上方写入的原文。
+      if [[ "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then
+        case "$jobs_prompt_line" in
+          '✔ '*|'✓ '*|'[OK] '*) print -rn -- '🟢 ' ;;
+          '⚠ '*|'[WARN] '*) print -rn -- '🟡 ' ;;
+          '✖ '*|'[ERROR] '*) print -rn -- '🔴 ' ;;
+        esac
+      fi
       printf '%s\n' "$jobs_prompt_line" | jobs_prompt_filter || return $?
     else
       { printf '%s' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
@@ -2207,9 +2243,10 @@ jfs_route_main() {
 # JOBS_FLUTTER_ROUTE_END
 
 jobs_intro_style() {
+  if [[ "${1:-}" == title && "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then print -rn -- '🔵 '; fi
   setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
-  if [[ -t 1 ]] && jobs_prompt_color_ready; then
+  if [[ -t 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] && { jobs_prompt_color_ready || [[ "${JOBS_INTRO_ANSI:-0}" == 1 ]]; }; then
     intro_color=1
   fi
   /usr/bin/awk -v color="$intro_color" '
@@ -2372,6 +2409,7 @@ fail() {
 }
 # 处理当前步骤并向调用方返回执行结果。
 show_script_intro_and_wait() {
+  typeset -ga JOBS_INTRO_ARGS=("$@")
   prepare_script_metadata
   if [[ -z "${NO_COLOR+x}" && "${IS_SOURCETREE_RUNTIME:-0}" != "1" && -t 1 && -n "${TERM:-}" && "$TERM" != "dumb" && "${PLAIN_OUTPUT:-0}" != 1 ]]; then
     clear
@@ -3342,7 +3380,7 @@ jobs_fzf_ensure() {
     command_status=("${pipestatus[@]}")
     result=${command_status[1]}
     log_result=${command_status[2]}
-    if (( log_result != 0 )); then print -u2 -r -- "✖ fzf 输出记录失败，退出码 $log_result；未继续重试或报告就绪。"; return "$log_result"; fi
+    if (( log_result != 0 )); then jobs_prompt_output print -u2 -r -- "✖ fzf 输出记录失败，退出码 $log_result；未继续重试或报告就绪。"; return "$log_result"; fi
     if (( result == 0 )); then
       rehash
       if jobs_fzf_find; then jobs_fzf_note "✔ fzf 已通过版本与菜单选项复检：$JOBS_FZF_BIN"; return 0; fi
@@ -3359,11 +3397,21 @@ jobs_fzf_ensure() {
     (( delay < 30 )) && delay=$(( delay * 2 > 30 ? 30 : delay * 2 ))
   done
 }
-# 单选默认取消，操作行与业务数据分开；返回、取消和失败分别传播。
+# 单选时，操作行与业务数据分开；返回、取消和失败分别传播。
 jobs_fzf_pick() {
+  local code
+  while true; do
+    code=0
+    jobs_fzf_pick_once "$@" || code=$?
+    (( code == 21 )) || return "$code"
+    # 在子进程重显首屏，避免重新解析参数时改变当前执行计划。
+    ( show_script_intro_and_wait "${JOBS_INTRO_ARGS[@]}" ) >&2 || return $?
+  done
+}
+jobs_fzf_pick_once() {
   local title="$1" level="${2:-root}" selected="" result=0 record="" key="" choice="" index=0 header=""
   shift 2
-  local -a choices=("$@") menu=($'C\t× 取消本轮')
+  local -a choices=("$@") menu=()
   JOBS_FZF_SELECTED=""
   JOBS_FZF_QUERY="${JOBS_FZF_INITIAL_QUERY:-}"
   (( ${#choices[@]} )) || return 1
@@ -3376,7 +3424,7 @@ jobs_fzf_pick() {
   if (( ${#choices[@]} == 1 && ! force )); then JOBS_FZF_SELECTED="${choices[1]}"; return 0; fi
   jobs_fzf_ensure >&2 || return $?
   if [[ "$level" == root ]]; then
-    header='↑/↓ 或 Tab 选择；回车确认；← / Esc / Ctrl+C 取消'
+    header='↑/↓ 或 Tab 选择；回车确认；← 返回自述；Esc / Ctrl+C 取消'
   else
     menu+=($'B\t← 返回上一层')
     header='↑/↓ 或 Tab 选择；回车确认；← 返回上一层；Esc / Ctrl+C 取消'
@@ -3386,9 +3434,11 @@ jobs_fzf_pick() {
     (( index += 1 ))
     menu+=("D${index}"$'\t'"$choice")
   done
+  local bindings='up:up,down:down,tab:down,shift-tab:up'
+  [[ "$level" == root || -n "$JOBS_FZF_QUERY" ]] || bindings+=',start:pos(2)'
   selected="$(print -rl -- "${menu[@]}" | /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$JOBS_FZF_BIN" --no-multi --sync --print-query --query="$JOBS_FZF_QUERY" --layout=reverse --height=60% --border --delimiter=$'\t' --with-nth=2.. --prompt="$title > " \
-      --bind='up:up,down:down,tab:down,shift-tab:up' --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header="$header")" || result=$?
+      --bind="$bindings" --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --header="$header")" || result=$?
   if [[ "$selected" == *$'\n'* ]]; then
     JOBS_FZF_QUERY="${selected%%$'\n'*}"
     selected="${selected#*$'\n'}"
@@ -3401,11 +3451,11 @@ jobs_fzf_pick() {
     if [[ -t 0 || -t 2 ]]; then
       while IFS= read -sk 1 -t 0.15 queued_key 2>/dev/null; do :; done
     fi
-    [[ "$level" == root ]] && return 130 || return 20
+    [[ "$level" == root ]] && return 21 || return 20
   fi
   (( result == 0 )) || { (( result == 1 || result == 130 )) && return 130; return "$result"; }
   key="${record%%$'\t'*}"
-  [[ -n "$record" && "$key" != C ]] || return 130
+  [[ -n "$record" ]] || return 130
   [[ "$key" != B ]] || return 20
   [[ "$key" == D<-> ]] || { jobs_fzf_note '✖ 选择器返回无效操作标记。'; return 1; }
   index="${key#D}"
@@ -3557,10 +3607,11 @@ jobs_required_command() {
 }
 # 用固定操作 ID 组织普通多选；不把业务正文交给 Shell 解释。
 jobs_fzf_multi_bindings() {
-  local level="${1:-root}" all_action='clear-query+wait+select-all+first+deselect+down+deselect+down+deselect'
+  local level="${1:-root}" all_action='clear-query+wait+select-all+first+deselect+down+deselect'
   [[ "$level" == root ]] || all_action+='+down+deselect'
-  JOBS_FZF_MULTI_ENTER_BIND="enter:transform:case {1} in C) printf '%s' abort ;; B) printf '%s' 'deselect-all+select+accept' ;; A) printf '%s' '$all_action' ;; Z) printf '%s' deselect-all ;; D[0-9]*) printf '%s' toggle ;; *) printf '%s' bell ;; esac"
-  JOBS_FZF_MULTI_SPACE_BIND='space:transform:case {1} in C) printf "%s" abort ;; B) printf "%s" "deselect-all+select+accept" ;; *) if [ "${FZF_SELECT_COUNT:-0}" -gt 0 ]; then printf "%s" accept; else printf "%s" bell; fi ;; esac'
+  all_action+='+down'
+  JOBS_FZF_MULTI_ENTER_BIND="enter:transform:case {1} in B) printf '%s' 'deselect-all+select+accept' ;; A) printf '%s' '$all_action' ;; Z) printf '%s' deselect-all ;; D[0-9]*) printf '%s' toggle ;; *) printf '%s' bell ;; esac"
+  JOBS_FZF_MULTI_SPACE_BIND='space:transform:case {1} in B) printf "%s" "deselect-all+select+accept" ;; *) if [ "${FZF_SELECT_COUNT:-0}" -gt 0 ]; then printf "%s" accept; else printf "%s" bell; fi ;; esac'
 }
 # 实际探测本次多选使用的参数，旧 fzf 缺选项时交给必要依赖链修复。
 jobs_fzf_multi_probe() {
@@ -3573,9 +3624,19 @@ jobs_fzf_multi_probe() {
 }
 # Enter 勾选／取消，空格只确认已勾选项；全选／清空和取消不混入数据。
 jobs_fzf_multi_pick() {
+  local code
+  while true; do
+    code=0
+    jobs_fzf_multi_pick_once "$@" || code=$?
+    (( code == 21 )) || return "$code"
+    # 在子进程重显首屏，避免重新解析参数时改变当前执行计划。
+    ( show_script_intro_and_wait "${JOBS_INTRO_ARGS[@]}" ) >&2 || return $?
+  done
+}
+jobs_fzf_multi_pick_once() {
   local title="$1" level="${2:-root}" result=0 output='' query='' key='' record='' id='' index=0 cache_key='' signature='' header=''
   shift 2
-  local -a choices=("$@") menu=($'C\t× 取消本轮' $'A\t全选真实候选' $'Z\t清空已选') records=()
+  local -a choices=("$@") menu=($'A\t全选真实候选' $'Z\t清空已选') records=()
   local -A selected_indices=()
   typeset -ga JOBS_FZF_MULTI_SELECTED=()
   (( ${#choices} )) || { jobs_fzf_note '当前没有可选择的数据，未执行后续业务。'; return 2; }
@@ -3585,17 +3646,19 @@ jobs_fzf_multi_pick() {
   local JOBS_FZF_EXPECT_MULTI=1
   jobs_fzf_ensure || return $?
   jobs_fzf_multi_bindings "$level"
-  [[ "$level" == root ]] || menu+=($'B\t← 返回上一层')
+  [[ "$level" == root ]] || menu=($'B\t← 返回上一层' "${menu[@]}")
   for record in "${choices[@]}"; do (( index += 1 )); menu+=("D$index"$'\t'"$record"); done
   typeset -gA JOBS_FZF_SAVED_ROWS JOBS_FZF_SAVED_QUERIES
   cache_key="multi:$level"$'\x1f'"$title"
   signature="${(F)choices}"
   [[ "${JOBS_FZF_SAVED_ROWS[$cache_key]-}" != "$signature" ]] || query="${JOBS_FZF_SAVED_QUERIES[$cache_key]-}"
   header="真实候选：${#choices}；↑/↓ 或 Tab 导航；Enter 勾选／取消；空格确认；Esc / Ctrl+C 取消"
-  [[ "$level" == root ]] && header+='；← 取消本轮' || header+='；← 返回上一层'
+  [[ "$level" == root ]] && header+='；← 返回自述' || header+='；← 返回上一层'
+  local cursor=1
+  [[ -n "$query" ]] || cursor=$(( ${#menu} - ${#choices} + 1 ))
   output="$(print -rl -- "${menu[@]}" | /usr/bin/env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND \
     "$JOBS_FZF_BIN" --multi --sync --print-query --query="$query" --delimiter=$'\t' --with-nth=2.. --layout=reverse --height=70% --border --info=hidden \
-    --bind='up:up,down:down,tab:down,shift-tab:up' --bind="$JOBS_FZF_MULTI_ENTER_BIND" --bind="$JOBS_FZF_MULTI_SPACE_BIND" --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --prompt="$title > " --header="$header" --footer="$header")" || result=$?
+    --bind='up:up,down:down,tab:down,shift-tab:up' --bind="$JOBS_FZF_MULTI_ENTER_BIND" --bind="$JOBS_FZF_MULTI_SPACE_BIND" --expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left --bind="start:pos($cursor)" --prompt="$title > " --header="$header" --footer="$header")" || result=$?
   if [[ "$output" == *$'\n'* ]]; then
     JOBS_FZF_QUERY="${output%%$'\n'*}"
     output="${output#*$'\n'}"
@@ -3612,7 +3675,7 @@ jobs_fzf_multi_pick() {
     if [[ -t 0 || -t 2 ]]; then
       while IFS= read -sk 1 -t 0.15 queued_key 2>/dev/null; do :; done
     fi
-    [[ "$level" == root ]] && return 130
+    [[ "$level" == root ]] && return 21
     return 20
   fi
   (( result == 0 )) || { (( result == 1 || result == 130 )) && return 130; return "$result"; }
@@ -3782,6 +3845,29 @@ jobs_required_fvm_project() {
   }
 }
 # 缺少必要工具时才交给真实终端，原参数、工作目录和已解析目标均按数据传递。
+# 先创建执行会话。激活失败或回复超时均不能再开一个窗口。
+jobs_st_open_worker() {
+  local worker_path="$1" detail="" rc=0
+  detail="$(/usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/osascript - "$worker_path" 2>&1 <<'JOBS_TERMINAL_EVENT'
+on run argv
+  set launchCommand to quoted form of (item 1 of argv)
+  tell application id "com.apple.Terminal"
+    do script launchCommand
+    try
+      activate
+    end try
+  end tell
+  return ""
+end run
+JOBS_TERMINAL_EVENT
+  )" || rc=$?
+  (( rc != 0 )) && [[ -f "$worker_path" ]] || return 0
+  print -ru2 -- "🟡 Terminal 自动化退出码 $rc，$detail"
+  [[ "$detail" != *'(-1712)'* ]] || return "$rc"
+  print -ru2 -- '🔵 改用系统打开服务交给 Terminal。'
+  /usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/open -b com.apple.Terminal "$worker_path"
+}
+
 jobs_required_terminal_handoff() {
   local entry="$1" target="$2" origin="$3" directory='' worker='' result=0 argument='' environment_key=''
   shift 3
@@ -3795,8 +3881,9 @@ jobs_required_terminal_handoff() {
   {
     print -rl -- '#!/bin/zsh' 'umask 077'
     print -r -- 'worker_self="${0:A}"'
-    print -r -- 'cleanup_worker() { /bin/rm -f -- "$worker_self"; /bin/rmdir -- "${worker_self:h}" 2>/dev/null || :; }'
-    print -r -- 'trap cleanup_worker EXIT'
+    print -r -- '/bin/rm -- "$worker_self" || exit 1'
+    print -r -- '/bin/rmdir -- "${worker_self:h}" 2>/dev/null || :'
+    print -r -- '[[ -t 0 && -t 1 ]] || { print -u2 "需要交互终端。"; exit 1; }'
     print -r -- 'export JOBS_REQUIRED_TOOL_TERMINAL=1 IS_SOURCETREE_RUNTIME=0'
     for environment_key in JAVA_HOME JENV_ROOT JENV_VERSION DEVELOPER_DIR JOBS_HOMEBREW_INSTALL_PREFIX GEM_HOME GEM_PATH GEMRC BUNDLE_GEMFILE RBENV_ROOT RBENV_VERSION RUBYOPT FVM_CACHE_PATH FVM_FLUTTER_URL FVM_HOME FVM_USE_GIT_CACHE FLUTTER_STORAGE_BASE_URL PUB_HOSTED_URL HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy; do
       if (( ${+parameters[$environment_key]} )); then
@@ -3811,14 +3898,7 @@ jobs_required_terminal_handoff() {
   } > "$worker" || result=74
   if (( result == 0 )); then /bin/chmod 700 "$worker" || result=$?; fi
   if (( result == 0 )); then
-    /usr/bin/osascript - "$worker" <<'JOBS_REQUIRED_TERMINAL_APPLESCRIPT' || result=$?
-on run argv
-    tell application "Terminal"
-        activate
-        do script (quoted form of (item 1 of argv))
-    end tell
-end run
-JOBS_REQUIRED_TERMINAL_APPLESCRIPT
+    jobs_st_open_worker "$worker" || result=$?
   fi
   if (( result != 0 )); then
     /bin/rm -f -- "$worker"

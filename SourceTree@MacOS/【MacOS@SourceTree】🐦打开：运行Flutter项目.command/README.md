@@ -24,7 +24,11 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：46（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 这是 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Flutter**](https://flutter.dev/) 工程动作。定位工程并把 `setup.command` 或标准 Flutter 运行流程交给系统 Terminal。
+
+在 Apple Terminal 中运行时，默认启用本次彩色输出。Sourcetree 的转交提示与落盘日志不包含 ANSI 控制码。详见[菜单输出与终端交接](../README.md#菜单输出与终端交接)。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行方式 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
@@ -40,7 +44,7 @@ zsh "./【MacOS@SourceTree】🐦打开：运行Flutter项目.command" "<工程�
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、执行前检查 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-使用 [**macOS**](https://www.apple.com/macos/) 的 `osascript` 与 Terminal。标准回退沿用工程 [**FVM**](https://fvm.app/) SDK 或终端 Flutter；iOS 需要 [**Xcode**](https://developer.apple.com/xcode/) / `xcrun`，Android 需要 [**Android SDK**](https://developer.android.com/tools) 的 `emulator`、`adb`，创建时还需要 `avdmanager`、可运行的 Java，下载系统镜像时需要 `sdkmanager`。已有健康工具直接复用；SDK 或 Command-line Tools 缺失时停止并提示先使用“初始化 Android 模拟器”或 Android Studio 准备工具链，运行入口不自动安装完整 SDK、不升级全局 Flutter / Xcode。
+使用 [**macOS**](https://www.apple.com/macos/) 的系统 Terminal，优先通过 `osascript` 创建新会话再激活窗口。自动化被拒或工具不可用时，改用 `open -b com.apple.Terminal` 直接打开同一份启动文件。标准回退沿用工程 [**FVM**](https://fvm.app/) SDK 或终端 Flutter；iOS 需要 [**Xcode**](https://developer.apple.com/xcode/) / `xcrun`，Android 需要 [**Android SDK**](https://developer.android.com/tools) 的 `emulator`、`adb`，创建时还需要 `avdmanager`、可运行的 Java，下载系统镜像时需要 `sdkmanager`。已有健康工具直接复用；未找到 SDK 根目录时提示先初始化。创建器会按自述补齐缺失工具和镜像，许可须本人确认。
 
 路径支持中文、空格和拖拽外层引号。需要递归定位的工程动作会排除依赖、缓存和构建目录；多个工程候选时应直接指定目标。
 
@@ -53,11 +57,13 @@ zsh "./【MacOS@SourceTree】🐦打开：运行Flutter项目.command" "<工程�
 | 选择 | 实际行为 |
 | --- | --- |
 | 已连接设备 | 选择 Flutter 已识别且支持本工程的设备。 |
-| iOS 模拟器 | 选择已有模拟器；缺失时选择型号、运行时、唯一名称，确认创建后启动。 |
-| Android 模拟器 | 选择已有 AVD；缺失时选择型号、兼容系统镜像，确认所需下载与创建后启动。已有 AVD 不覆盖。 |
+| iOS 模拟器 | 选择已有模拟器；新建时选择机型、系统，输入名称或直接回车用默认名，核对清单后确认创建并启动。 |
+| Android 模拟器 | 选择已有 AVD；新建时选择机型、系统镜像，输入名称或直接回车用默认名，核对清单后确认下载和创建。已有 AVD 不覆盖。 |
 | 重新加载 | 重新读取 Flutter 设备列表。 |
 
-Android 启动后按 AVD 名定位对应 `adb` 设备，等待系统完成启动及 Flutter 识别；失败或超时停止，不误用另一台模拟器。设备列表使用 [**fzf**](https://github.com/junegunn/fzf) 上下键、Tab 和关键字筛选；唯一真实候选自动复用，操作行仍须明确选择，不退回编号输入。必要选择器缺失或损坏时，沿已声明的 Homebrew 链补齐并复检；新装 Homebrew 选择系统/用户目录，保存自身 shellenv 配置块；各层取消不会创建或下载。创建流程的子层和创建确认页可按 `←` 返回最近一次可编辑配置。Android 官方下载镜像的确认页先返回下载镜像列表；iOS 唯一候选被自动复用时跳过该层。
+新建时在绿色清单中核对机型、系统和模拟器名，黄色文字显示提示。按 `←` 返回改名或重选，按 Esc 取消。
+
+Android 启动后按 AVD 名定位对应 `adb` 设备，等待系统完成启动及 Flutter 识别；失败或超时停止，不误用另一台模拟器。设备列表使用 [**fzf**](https://github.com/junegunn/fzf) 上下键、Tab 和关键字筛选；唯一真实候选自动复用，操作行仍须明确选择，不退回编号输入。必要选择器缺失或损坏时，沿已声明的 Homebrew 链补齐并复检；新装 Homebrew 选择系统/用户目录，保存自身 shellenv 配置块；各层取消不会创建或下载。创建流程的子层和创建确认页可按 `←` 返回最近一次可编辑配置。新建调用包内 `Scripts/SimulatorCreators/`，依次选择机型、系统和名称，空回车选默认名。核对绿色清单与黄色备注后才能创建。按 ← 从确认页返回命名，设备根层返回绿色自述。只按本次回执中的 UDID 或 AVD 名继续。
 
 ```shell
 # 标准回退：入口按自身位置构造同包运行器路径，传入完整工程路径
@@ -68,7 +74,9 @@ Flutter 由当前登录会话的 `launchd` 托管；终端中输入 `r` 热重�
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、风险与失败处理 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-找到 setup.command 后尝试补齐该文件执行权限，并将运行交给 Terminal；后续行为由工程 setup.command 决定。Sourcetree 这里只报告交接完成，不能证明 App 已成功运行。
+找到 setup.command 后尝试补齐该文件执行权限，并将运行交给 Terminal；后续行为由工程 setup.command 决定。Sourcetree 只报告是否已交给 Terminal。设备选择、运行结果和错误仍在新终端中查看。
+
+启动文件只在本次私有临时目录中生成。新终端在执行前移除文件，确保同一任务只执行一次。交接失败时，动作输出与日志会保留系统错误和退出码。若系统回复超时，脚本会清理尚未执行的启动文件，避免自动再开一个窗口。重试前请先检查 Terminal 中是否已有本次任务。
 
 Sourcetree 动作窗口不发起输入等待；型号、镜像和执行确认在独立 Terminal 中完成。无法安全确定目标或缺少必要条件时直接报错。下载使用 Android 官方 SDK 软件源，执行前显示所选包及目标 SDK；拒绝下载或创建不会继续启动。脚本及外部输出在受限输出窗口使用纯文本。
 
@@ -78,7 +86,7 @@ Sourcetree 动作窗口不发起输入等待；型号、镜像和执行确认在
 
 ## <span id="jobs-toc-heading-7" data-jobs-toc="v2">六、验证边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-[隔离测试](../Tests/FlutterRunDispatch.Tests.rb/FlutterRunDispatch.Tests.rb) 验证 dry-run、同包资源缺失时停止、`setup.command` 优先、工程与动作目录包含空格 / 引号 / Shell 字面量、完整目录复制改名及从无关工作目录调用。运行器的模拟器查询、选择、创建与就绪等待通过命令替身验证；未真实下载 Android SDK、创建或启动模拟器。
+隔离测试 验证 dry-run、同包资源缺失时停止、`setup.command` 优先、工程与动作目录包含空格 / 引号 / Shell 字面量、完整目录复制改名及从无关工作目录调用。测试还会检查 Terminal 转交顺序、自动化被拒时的备用启动、超时处理和失败时的清理。运行器的模拟器查询、选择、创建与就绪等待通过命令替身验证；未真实下载 Android SDK、创建或启动模拟器。
 
 已通过 `zsh -n` 静态语法检查。 入口已隔离验证非交互拒绝、确认前不创建日志、`NO_COLOR` 空值降级与业务失败退出码传播。隔离夹具验证没有运行真实 Flutter / Xcode 构建、安装、依赖清理或模拟器操作；真实工程的签名、网络和工具版本仍需按运行日志确认。
 

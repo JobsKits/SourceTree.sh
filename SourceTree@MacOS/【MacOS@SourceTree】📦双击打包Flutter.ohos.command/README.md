@@ -22,11 +22,15 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-这是 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Flutter**](https://flutter.dev/) 鸿蒙打包动作，面向已经具备 `ohos/` 平台的工程。默认一次执行 `flutter build hap --release` 和 `flutter build app --release`，同时生成 HAP 安装模块与 APP 发布包；显式 CLI 参数仍兼容单包。构建命令来自 [CPF-Flutter 鸿蒙适配项目](https://gitcode.com/CPF-Flutter/flutter_flutter)，需要匹配工程的鸿蒙适配版 SDK。
+> 当前总行数：71（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-菜单显示为 `📦打包生成HAP+APP文件（Flutter.ohos）`，与 Flutter Android / iOS 及原生 iOS 打包动作连续排列。脚本文件名与调用路径保持现有名称，菜单参数为 `$REPO --target all --mode release`。
+这是 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Flutter**](https://flutter.dev/) 鸿蒙打包动作，面向已经具备 `ohos/` 平台的工程。
 
 ## 一、<span id="package-types">Android 与鸿蒙包的区别</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+默认一次执行 `flutter build hap --release` 和 `flutter build app --release`，同时生成 HAP 安装模块与 APP 发布包；显式 CLI 参数仍兼容单包。构建命令来自 [CPF-Flutter 鸿蒙适配项目](https://gitcode.com/CPF-Flutter/flutter_flutter)，需要匹配工程的鸿蒙适配版 SDK。
+
+菜单显示为 `📦打包生成HAP+APP文件（Flutter.ohos）`，与 Flutter Android / iOS 及原生 iOS 打包动作连续排列。脚本文件名与调用路径保持现有名称，菜单参数为 `$REPO --target all --mode release`。
 
 | 目标 | 包型与用途 | Flutter 命令 | 工具链 |
 | --- | --- | --- | --- |
@@ -124,7 +128,7 @@ flowchart TD
 
 执行会联网解析依赖、运行工程及其依赖的构建代码，并写入锁文件、缓存、平台构建配置和产物。仅在当前脚本进程及子进程配置工具路径，不修改 Shell 启动文件或系统代理，不清理旧产物、不提交、不推送、不上传市场。
 
-脚本与安装器的运行、备灾两副本均通过 `zsh -n` 与逐字节一致性核验。[隔离回归](../Tests/FlutterHarmonyBuild.Tests.rb/FlutterHarmonyBuild.Tests.rb) 使用临时工程和假工具验证默认双包、CLI 单包兼容、菜单参数覆盖遗留环境、APP 能力缺失时不拉依赖、第二步失败、缺少 APP 产物，以及 APP 构建清掉 HAP 后最终复核失败。当前用户菜单写入前已备份，保留其它动作和用户标题；正常重启 Sourcetree 后已在“自定义操作”页面实际核对原显示标题、运行副本路径及 `$REPO --target all --mode release` 参数，未点击执行打包。
+脚本与安装器的运行、备灾两副本均通过 `zsh -n` 与逐字节一致性核验。隔离回归 使用临时工程和假工具验证默认双包、CLI 单包兼容、菜单参数覆盖遗留环境、APP 能力缺失时不拉依赖、第二步失败、缺少 APP 产物，以及 APP 构建清掉 HAP 后最终复核失败。当前用户菜单写入前已备份，保留其它动作和用户标题；正常重启 Sourcetree 后已在“自定义操作”页面实际核对原显示标题、运行副本路径及 `$REPO --target all --mode release` 参数，未点击执行打包。
 
 这些检查独立于真实打包。真实鸿蒙 SDK、工程插件适配、签名、设备安装和上架仍须使用目标工程验证；本仓维护过程未执行真实鸿蒙构建。
 

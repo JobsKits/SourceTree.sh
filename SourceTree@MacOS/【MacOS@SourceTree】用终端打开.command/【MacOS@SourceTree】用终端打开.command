@@ -5,6 +5,27 @@
 # - 影响范围：不修改 Git 状态，不改写业务文件；只启动 Terminal.app 并写入脚本日志。
 # - 运行提示：Sourcetree 自定义动作请把参数设置为 $REPO；Sourcetree 模式无交互连续执行，终端模式确认后继续。
 
+# 菜单只为当前 Apple Terminal 会话启用配色，保留指向文件和后台的输出约定。
+jobs_st_prepare_color() {
+  # 冷启动的 Terminal 会继承启动器的环境。只把菜单设置纯文本前的原值传给它。
+  typeset -ga JOBS_ST_TERMINAL_ENV=(-u NO_COLOR -u FORCE_COLOR -u CLICOLOR -u ANSI_COLORS_DISABLED -u npm_config_color -u PLAIN_OUTPUT)
+  local color_key
+  for color_key in NO_COLOR FORCE_COLOR CLICOLOR ANSI_COLORS_DISABLED npm_config_color PLAIN_OUTPUT; do
+    [[ ${parameters[$color_key]-} != *export* ]] || JOBS_ST_TERMINAL_ENV+=("$color_key=${(P)color_key}")
+  done
+  [[ $ZSH_EVAL_CONTEXT != *:file* && -t 0 && -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]] || return 0
+  [[ "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 0
+  case "${JOBS_SOURCETREE_COLOR:-terminal}" in
+    never) export NO_COLOR=1 ;;
+    terminal)
+      [[ "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ]] || return 0
+      /usr/bin/env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 0
+      unset NO_COLOR
+      ;;
+  esac
+}
+jobs_st_prepare_color
+
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
@@ -506,6 +527,8 @@ jobs_terminal_style_bootstrap() {
        env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
         return 0
     fi
+    # Apple 终端支持 ANSI 文字颜色，跳过可能失答并吞掉按键的调色板查询。
+    [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 0
     case ${JOBS_TERMINAL_STYLE_OWNER:-} in
         ''|*[!0-9]*) ;;
         *)
@@ -843,6 +866,14 @@ jobs_prompt_tee() {
     if IFS= read -r jobs_prompt_line; then jobs_prompt_newline=1; else jobs_prompt_newline=0; [ -n "$jobs_prompt_line" ] || break; fi
     if [ "$jobs_prompt_newline" = 1 ]; then
       { printf '%s\n' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
+      # 仅给动作窗口的状态行加图标，文件仍保留上方写入的原文。
+      if [[ "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then
+        case "$jobs_prompt_line" in
+          '✔ '*|'✓ '*|'[OK] '*) print -rn -- '🟢 ' ;;
+          '⚠ '*|'[WARN] '*) print -rn -- '🟡 ' ;;
+          '✖ '*|'[ERROR] '*) print -rn -- '🔴 ' ;;
+        esac
+      fi
       printf '%s\n' "$jobs_prompt_line" | jobs_prompt_filter || return $?
     else
       { printf '%s' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
@@ -853,6 +884,7 @@ jobs_prompt_tee() {
 # JOBS_INPUT_CHOICE_STYLE_END
 
 jobs_intro_style() {
+  if [[ "${1:-}" == title && "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then print -rn -- '🔵 '; fi
   setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
   if [[ -t 1 ]] && jobs_prompt_color_ready; then
@@ -1029,7 +1061,6 @@ initialize_script_runtime() {
 }
 # 检查让终端进入目标目录所需的系统命令。
 check_environment() {
-  command -v osascript >/dev/null 2>&1 || exit_with_error "未找到 osascript 命令，无法让 Terminal.app 进入目标目录。"
 }
 # 去掉用户拖入路径时可能带上的外层引号和换行。
 strip_outer_quotes() {
@@ -1141,25 +1172,37 @@ resolve_target_directory() {
 }
 # 使用 AppleScript 打开终端，并把新窗口的命令行切到目标目录。
 open_terminal_and_cd_target_directory() {
-  osascript - "$TARGET_DIRECTORY" <<'APPLESCRIPT'
-on run argv
-  set targetPath to item 1 of argv
-  tell application "Terminal"
-    activate
-    do script "builtin cd -- " & quoted form of targetPath
-  end tell
-end run
+  local detail='' rc=0
+  detail="$(/usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/osascript - "$TARGET_DIRECTORY" 2>&1 <<'APPLESCRIPT'
+  on run argv
+    set targetPath to item 1 of argv
+    tell application id "com.apple.Terminal"
+      do script "builtin cd -- " & quoted form of targetPath
+      try
+        activate
+      end try
+    end tell
+    return ""
+  end run
 APPLESCRIPT
+  )" || rc=$?
+  (( rc != 0 )) || return 0
+  print -ru2 -- "🟡 Terminal 自动化退出码 $rc，$detail"
+  [[ "$detail" != *'(-1712)'* ]] || return "$rc"
+  /usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/open -b com.apple.Terminal "$TARGET_DIRECTORY"
 }
 # 使用 macOS 终端打开目标目录，并确保命令行停在该目录。
 open_target_directory_in_terminal() {
   info_echo "准备打开终端并进入目录：${TARGET_DIRECTORY}"
-  if open_terminal_and_cd_target_directory 2>&1 | strip_ansi_text | tee -a "$LOG_FILE"; then
+  local rc=0
+  open_terminal_and_cd_target_directory 2>&1 | strip_ansi_text | tee -a "$LOG_FILE" || rc=$?
+  if (( rc == 0 )); then
     success_echo "已打开 Terminal.app，命令行已进入目标目录。"
     return 0
   fi
 
-  exit_with_error "无法让 Terminal.app 进入目标目录，请确认终端和自动化权限可正常使用。"
+  error_echo "无法让 Terminal.app 进入目标目录，退出码：$rc。请检查已打开的窗口和系统提示。"
+  return "$rc"
 }
 # 输出目标目录、来源和日志位置。
 print_target_summary() {
@@ -1176,7 +1219,7 @@ main() {
   initialize_script_runtime # 初始化 zsh 运行选项，确保后续路径处理行为稳定。
   check_environment # 检查让终端进入目标目录所需的系统命令是否可用。
   resolve_target_directory "$@" # 从参数、环境变量或终端输入解析要打开的目录。
-  open_target_directory_in_terminal # 打开 macOS 终端，并让命令行进入解析后的目标目录。
+  open_target_directory_in_terminal || return $? # 打开 macOS 终端，并让命令行进入解析后的目标目录。
   print_target_summary # 输出目标来源、终端当前目录和日志位置。
 }
 

@@ -455,8 +455,8 @@ function Invoke-JobsSourceTreeEntryAdapter {
         Write-JobsEnterChoiceText 'Jobs | 🐦打开：运行Flutter项目' -ForegroundColor Green
         Write-JobsEnterChoiceText '用途：选择 Android、Web 或 Windows 设备运行项目。' -ForegroundColor Green
         Write-JobsEnterChoiceText '影响：仅所选项目及入口声明的目标；危险写操作另需 YES。日志：%TEMP%\JobsSourceTree*。' -ForegroundColor Green
-        Write-JobsEnterChoiceText 'Android 模拟器支持启动已有 / 缺失时初始化；确认后可能补齐工具与下载所选镜像。'
-        Write-JobsEnterChoiceText '设备用 fzf 上下键及输入筛选，← 返回上一层；Ctrl+C 取消，不自动更换项目 Flutter 版本。'
+        Write-JobsEnterChoiceText 'Android 模拟器支持启动已有 / 缺失时初始化；确认后可能补齐工具与下载所选镜像。' -ForegroundColor Green
+        Write-JobsEnterChoiceText '设备用 fzf 上下键及输入筛选，← 返回上一层；Ctrl+C 取消，不自动更换项目 Flutter 版本。' -ForegroundColor Green
         if ([Console]::IsInputRedirected) { throw '需要独立交互终端；没有确认不能继续。' }
         do {
             Write-JobsEnterChoiceText '直接按回车继续，Ctrl+C 取消：' -NoNewline -Question

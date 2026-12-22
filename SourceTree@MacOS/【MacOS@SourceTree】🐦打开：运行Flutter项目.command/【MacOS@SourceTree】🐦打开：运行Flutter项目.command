@@ -9,6 +9,27 @@
 # 说明：Sourcetree 中优先定位 Flutter 工程 setup.command；没有 setup.command 时，回退到 flutter run。
 # =====================================================================
 # 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
+# 菜单只为当前 Apple Terminal 会话启用配色，保留指向文件和后台的输出约定。
+jobs_st_prepare_color() {
+  # 冷启动的 Terminal 会继承启动器的环境。只把菜单设置纯文本前的原值传给它。
+  typeset -ga JOBS_ST_TERMINAL_ENV=(-u NO_COLOR -u FORCE_COLOR -u CLICOLOR -u ANSI_COLORS_DISABLED -u npm_config_color -u PLAIN_OUTPUT)
+  local color_key
+  for color_key in NO_COLOR FORCE_COLOR CLICOLOR ANSI_COLORS_DISABLED npm_config_color PLAIN_OUTPUT; do
+    [[ ${parameters[$color_key]-} != *export* ]] || JOBS_ST_TERMINAL_ENV+=("$color_key=${(P)color_key}")
+  done
+  [[ $ZSH_EVAL_CONTEXT != *:file* && -t 0 && -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]] || return 0
+  [[ "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 0
+  case "${JOBS_SOURCETREE_COLOR:-terminal}" in
+    never) export NO_COLOR=1 ;;
+    terminal)
+      [[ "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ]] || return 0
+      /usr/bin/env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 0
+      unset NO_COLOR
+      ;;
+  esac
+}
+jobs_st_prepare_color
+
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
@@ -510,6 +531,8 @@ jobs_terminal_style_bootstrap() {
        env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
         return 0
     fi
+    # Apple 终端支持 ANSI 文字颜色，跳过可能失答并吞掉按键的调色板查询。
+    [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 0
     case ${JOBS_TERMINAL_STYLE_OWNER:-} in
         ''|*[!0-9]*) ;;
         *)
@@ -870,6 +893,14 @@ jobs_prompt_tee() {
     if IFS= read -r jobs_prompt_line; then jobs_prompt_newline=1; else jobs_prompt_newline=0; [ -n "$jobs_prompt_line" ] || break; fi
     if [ "$jobs_prompt_newline" = 1 ]; then
       { printf '%s\n' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
+      # 仅给动作窗口的状态行加图标，文件仍保留上方写入的原文。
+      if [[ "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then
+        case "$jobs_prompt_line" in
+          '✔ '*|'✓ '*|'[OK] '*) print -rn -- '🟢 ' ;;
+          '⚠ '*|'[WARN] '*) print -rn -- '🟡 ' ;;
+          '✖ '*|'[ERROR] '*) print -rn -- '🔴 ' ;;
+        esac
+      fi
       printf '%s\n' "$jobs_prompt_line" | jobs_prompt_filter || return $?
     else
       { printf '%s' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
@@ -880,6 +911,7 @@ jobs_prompt_tee() {
 # JOBS_INPUT_CHOICE_STYLE_END
 
 jobs_intro_style() {
+  if [[ "${1:-}" == title && "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then print -rn -- '🔵 '; fi
   setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
   if [[ -t 1 ]] && jobs_prompt_color_ready; then
@@ -974,7 +1006,7 @@ prepare_script_metadata() {
 # 确认前仅显示文字，确认后将同一输出同步写入日志。
 write_log_output() {
   if [[ "${LOG_READY:-0}" == 1 ]]; then
-    tee -a "$LOG_FILE"
+    jobs_prompt_tee "$LOG_FILE"
   else
     cat
   fi
@@ -1217,8 +1249,7 @@ resolve_setup_command() {
   if [[ -z "$candidate" ]]; then
     [[ -f "$PROJECT_ROOT/pubspec.yaml" && -d "$PROJECT_ROOT/lib" ]] || { error_echo "没有 setup.command，当前目录也不是 Flutter 工程：$PROJECT_ROOT"; return 1; }
     SETUP_COMMAND_PATH=""
-    warn_echo "未在当前工程中找到 setup.command：${PROJECT_ROOT}"
-    warn_echo "将回退为系统 Terminal 内的设备选择；iOS / Android 可启动已有，缺失时初始化。"
+    info_echo "工程没有 setup.command，将在系统 Terminal 中选择 iOS / Android 设备。"
     return 0
   fi
 
@@ -1248,6 +1279,53 @@ build_flutter_run_command() {
   }
   print -r -- "/bin/zsh ${(q)runner} --project ${(q)PROJECT_ROOT}"
 }
+# 两种打开方式共用一个入口，先成功移除文件的终端才能执行任务。
+write_flutter_launcher() {
+  local launcher="$1" command_text="$2"
+  {
+    print -r -- '#!/bin/zsh -f'
+    printf '/bin/rm -- %q || exit 1\n' "$launcher"
+    printf '/bin/rmdir -- %q 2>/dev/null || :\n' "${launcher:h}"
+    print -r -- '[[ -t 0 && -t 1 ]] || { print -u2 "需要在交互终端中运行 Flutter。"; exit 1; }'
+    print -r -- "$command_text"
+  } > "$launcher" && /bin/chmod 700 "$launcher"
+}
+
+# 先创建独立会话。激活失败不影响已送达的命令，不能据此再开一个窗口。
+dispatch_flutter_launcher() {
+  local launcher="$1" detail="" result=0
+  detail="$(/usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/osascript - "$launcher" 2>&1 <<'APPLESCRIPT_EOF'
+on run argv
+  set launchCommand to quoted form of (item 1 of argv)
+  tell application id "com.apple.Terminal"
+    do script launchCommand
+    try
+      activate
+    end try
+  end tell
+  return ""
+end run
+APPLESCRIPT_EOF
+  )" || result=$?
+  (( result == 0 )) && return 0
+
+  warn_echo "Terminal 自动化调用失败（osascript 退出码 $result）${detail:+：$detail}"
+  [[ -f "$launcher" ]] || return 0
+  if [[ "$detail" == *'(-1712)'* ]]; then
+    error_echo "等待 Terminal 回复超时。将清理尚未执行的启动文件，请检查已有窗口后再重试。"
+    return "$result"
+  fi
+
+  gray_echo "改用系统 open 将启动文件交给 Terminal。"
+  result=0
+  detail="$(/usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/open -b com.apple.Terminal "$launcher" 2>&1)" || result=$?
+  if (( result != 0 )); then
+    error_echo "打开系统 Terminal 失败（open 退出码 $result）${detail:+：$detail}"
+    return "$result"
+  fi
+  return 0
+}
+
 # 使用系统 Terminal 执行 setup.command 或标准 Flutter 运行命令，让后续人工选择回到完整终端。
 open_setup_in_terminal() {
   local command_text=""
@@ -1263,35 +1341,33 @@ open_setup_in_terminal() {
     return 0
   fi
 
-  if ! command -v osascript >/dev/null 2>&1; then
-    error_echo "当前系统缺少 osascript，无法打开系统 Terminal。"
+  local launch_dir launcher result=0
+  launch_dir="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/JobsFlutterRun.XXXXXXXX")" || {
+    error_echo "无法创建 Flutter 临时启动目录。"
     return 1
+  }
+  launcher="${launch_dir:A}/RunFlutter.command"
+  if write_flutter_launcher "$launcher" "$command_text"; then
+    dispatch_flutter_launcher "$launcher" || result=$?
+  else
+    result=$?
+    error_echo "无法写入 Flutter 临时启动文件：$launcher"
   fi
-
-  if osascript - "$command_text" <<'APPLESCRIPT_EOF' >/dev/null 2>&1
-on run argv
-  set commandText to item 1 of argv
-  tell application "Terminal"
-    activate
-    do script commandText
-  end tell
-end run
-APPLESCRIPT_EOF
-  then
+  if (( result == 0 )); then
     success_echo "已交给系统 Terminal 执行 Flutter 运行命令。"
     gray_echo "Terminal 命令：${command_text}"
     return 0
   fi
-
-  error_echo "打开系统 Terminal 失败。"
-  return 1
+  /bin/rm -f -- "$launcher"
+  /bin/rmdir -- "$launch_dir" 2>/dev/null || :
+  return "$result"
 }
 # 执行对应的环境配置或同步处理。
 run_original_logic() {
   resolve_project_root "$@" || return 1
   success_echo "已定位工程目录：${PROJECT_ROOT}"
   resolve_setup_command || return 1
-  open_setup_in_terminal || return 1
+  open_setup_in_terminal
 }
 # 编排脚本的高层业务流程。
 # 初始化脚本运行环境，并集中承载原有的顶层执行逻辑。

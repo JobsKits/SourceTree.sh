@@ -39,6 +39,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：122（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 > 这是一个挂载到 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Git**](https://git-scm.com/) Fetch 修复动作。脚本把安全可自动处理的远端跟踪引用故障拆成 5 个独立场景；每处理一项就立即重新 Fetch，成功后停止后续元数据修复。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本覆盖的故障场景与成因 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->

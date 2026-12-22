@@ -19,13 +19,15 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：18（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 本目录实现“工程 SDK 体检”，由 [SourceTree 公共调度](../../../README.md) 加载；无需安装 Windows 右键扩展，须携带整个 WindowsOS 脚本目录。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、文件与能力 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 文件 | 职责 |
 | --- | --- |
-| [Action.psm1](./Action.psm1) | 执行项目同源 Flutter / Dart 版本与 doctor -v，警告或错误保持失败；不安装依赖或 clean。 |
+| [Action.psm1](./Action.psm1) | 检查项目 SDK 版本。`doctor -v` 期间将同源 Flutter 和 Dart 优先放入进程 `PATH`，退出时恢复。警告或错误返回失败，不安装依赖或清理工程。 |
 | [Common.psm1](./Common.psm1) | 随包路径、工具执行与日志基础函数。 |
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、输入、输出与影响 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->

@@ -18,6 +18,8 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：10（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 SDK 命令输出模块，供当前平台脚本 dot-source；同步展示原生进度并保留机器响应及原退出码。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、调用与依赖 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->

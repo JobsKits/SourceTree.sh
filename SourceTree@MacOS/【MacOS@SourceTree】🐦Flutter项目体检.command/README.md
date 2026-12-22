@@ -24,6 +24,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：51（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 这是 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Flutter**](https://flutter.dev/) 工程动作。默认检查 Flutter 工具链健康状态，也可明确选择仅拉取依赖或清理后拉取依赖。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行方式 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -55,6 +57,8 @@ zsh "./【MacOS@SourceTree】🐦Flutter项目体检.command" \
 
 需要工程对应 Flutter SDK。工程需在 `pubspec.yaml` 的 `dependencies.flutter.sdk` 声明 `flutter`，支持常见块映射、单行 flow 映射、引号、注释和 UTF-8 BOM / CRLF；普通 Dart 包、嵌套伪声明和依赖声明中的 YAML 锚点不作为有效 Flutter 工程。
 
+脚本从指定目录或文件所在目录开始向上查找，命中最近的 Flutter 工程就停止。`flutter.fonts` 中多个字体可分别声明 `family`，列表项及其子字段不参与依赖匹配。向上未命中时才搜索子目录，跳过 `.codex`、`.pub-cache`、`pub-cache`、构建目录和第三方目录。若找不到工程或找到多个，请直接指定目标工程目录。
+
 先使用工程 `.fvm/flutter_sdk/bin/flutter`；声明 [**fvm**](https://fvm.app) 但对应本地 SDK 缺失时停止，提示人工完成 `fvm install / fvm use`，不会回退全局版本或隐式安装。没有固定 SDK 时使用当前 `PATH` 的真实 Flutter 路径。不会安装或升级 [**Homebrew**](https://brew.sh/)，不会修改 shell 配置。
 
 ```shell
@@ -64,7 +68,7 @@ zsh "./【MacOS@SourceTree】🐦Flutter项目体检.command" "<工程目录>" c
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、实际执行流程 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-选择 SDK 前先进入工程，避免读取启动目录的 FVM 配置；不使用脆弱的字符串分隔符传递目录和动作。
+选择 SDK 前先进入工程，避免读取启动目录的 FVM 配置。`doctor` 子进程优先从所选 SDK 的 `bin` 目录查找 Flutter 和 Dart，避免混用全局版本。目录含 `PATH` 分隔符时保留原搜索路径。系统和终端配置保持不变。
 
 ```shell
 flutter doctor -v
@@ -88,7 +92,7 @@ Sourcetree 不发起输入等待；无法安全确定目标或缺少必要条件
 
 已用隔离假 SDK 验证默认诊断、显式依赖动作、clean-get 无交互拒绝、诊断有问题但命令返回 0、原始失败码传播、引号 / 反斜杠 / 空格 / 中文 / 竖线路径，以及块 / flow YAML、BOM / CRLF、注释、伪声明和锚点边界。
 
-已通过 `zsh -n` 静态语法检查。 入口已隔离验证非交互拒绝、确认前不创建日志、`NO_COLOR` 空值降级与业务失败退出码传播。隔离夹具验证没有运行真实 Flutter / Xcode 构建、安装、依赖清理或模拟器操作；真实工程的签名、网络和工具版本仍需按运行日志确认。
+已通过 `zsh -n` 静态语法检查。入口已隔离验证非交互拒绝、确认前不创建日志、`NO_COLOR` 空值降级与业务失败退出码传播。含多组字体、本地包和示例的真实工程已通过 `--check`，并使用项目 FVM 执行 `doctor -v`。网络等诊断项以当次报告为准。未执行真实构建、安装、依赖清理或模拟器操作。
 
 ## <span id="jobs-toc-heading-8" data-jobs-toc="v2">七、流程图 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

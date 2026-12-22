@@ -11,7 +11,7 @@
 - [一、运行与确认](#jobs-toc-heading-2)
 - [二、场景与解锁判据](#jobs-toc-heading-3)
 - [三、日志、恢复与边界](#jobs-toc-heading-4)
-- [四、验证入口](#jobs-toc-heading-5)
+- [四、验证范围](#jobs-toc-heading-5)
 
 </details>
 <!-- jobs-toc:end -->
@@ -20,11 +20,15 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-针对当前仓库的一条推送线路，先检查状态和目标，精确获取真实推送端的分支，安全快进或合并，普通推送后读取服务端提交号核验。适用于 [**Sourcetree**](https://www.sourcetreeapp.com/) 原生 Push 的 `non-fast-forward`、`fetch first`、上游缺失等问题；不调用会递归暂存／提交父子仓的逐层推送入口。
+> 当前总行数：58（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-“通用”表示统一识别、安全恢复和明确分流，不承诺绕过服务器权限或自动决定冲突内容。[**Git**](https://git-scm.com/docs/git-push) 的普通推送保护双方历史；[官方非快进处理](https://docs.github.com/en/get-started/using-git/dealing-with-non-fast-forward-errors)需要先获取并整合远端提交。
+针对当前仓库的一条推送线路，先检查状态和目标，精确获取真实推送端的分支，安全快进或合并，普通推送后读取服务端提交号核验。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与确认</span><!-- jobs-toc:heading-end -->
+
+适用于 [**Sourcetree**](https://www.sourcetreeapp.com/) 原生 Push 的 `non-fast-forward`、`fetch first`、上游缺失等问题；不调用会递归暂存／提交父子仓的逐层推送入口。
+
+“通用”表示统一识别、安全恢复和明确分流，不承诺绕过服务器权限或自动决定冲突内容。[**Git**](https://git-scm.com/docs/git-push) 的普通推送保护双方历史；[官方非快进处理](https://docs.github.com/en/get-started/using-git/dealing-with-non-fast-forward-errors)需要先获取并整合远端提交。
 
 从本包目录运行：
 
@@ -44,7 +48,7 @@
 | `--help` | 显示用法 |
 
 - Sourcetree 动作传入 `$REPO` 并打开独立 Terminal；动作输出窗口不等待输入。
-- 终端先显示内置自述，回车进入检查，再在计划菜单中选择“执行安全整合并推送”；默认取消，方向键／Tab 移动、回车选择，Ctrl+C 中断。子层 `←` 返回真实上一层；查询保留在本轮内存，候选改变后清空。缺少交互终端时必须显式指定 `--yes` 或 `--diagnose`。
+- 终端先显示内置自述，回车进入检查，再在计划菜单中选择“执行安全整合并推送”；按空格明确执行，回车不执行，Esc / Ctrl+C 取消。子层 `←` 返回真实上一层；查询保留在本轮内存，候选改变后清空。缺少交互终端时必须显式指定 `--yes` 或 `--diagnose`。
 - 菜单依赖可用的 [**fzf**](https://github.com/junegunn/fzf)。已明确传目标并使用 `--yes` 或 `--diagnose` 时不依赖 fzf；只读诊断不安装工具；实际交互选择缺失或损坏时在已确认流程内准备并复检，不回退编号。
 - 只处理选定仓库、已有本地分支与一条线路；不会扩到父仓、子仓、其它 remote 或标签。多 URL、mirror、无法明确的 refspec 停止；明确指定分支可避开隐式映射歧义。
 - `pushurl` 与 fetch URL 不同时，以真正的 push URL 查询和获取，不把 fetch 端的另一条历史误合入；URL 重写必须稳定，不能对已展开地址二次改写。
@@ -86,13 +90,7 @@
 - 冲突保留 `MERGE_HEAD` 与索引；正常审查并完成提交后再运行。中断后先检查 `git status`，新运行不会跳过未完成操作。
 - 不更改鉴权、主机信任、Git 全局配置、代理、hook 或平台规则；不会自动迁移大文件历史、生成快照、创建 PR。服务端限制与冲突语义需要相应权限或人工决定。
 
-## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、验证入口</span><!-- jobs-toc:heading-end -->
-
-从仓库根运行：
-
-```shell
-/bin/zsh './SourceTree@MacOS/Tests/PushRepair.Tests.zsh/PushRepair.Tests.zsh'
-```
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、验证范围</span><!-- jobs-toc:heading-end -->
 
 测试使用隔离 Git 配置、临时工作树与本地 bare 远端，不对真实平台推送。真实用户仓库的运行结果另记，不能用隔离通过代替平台权限、网络、规则或 Windows 原生菜单验收。
 

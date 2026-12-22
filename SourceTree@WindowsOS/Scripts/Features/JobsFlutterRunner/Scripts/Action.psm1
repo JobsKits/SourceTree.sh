@@ -446,41 +446,10 @@ function Get-JobsRunnerAndroidEmulator {
 
 function Read-JobsRunnerInput {
     param([string]$Prompt)
-    Write-JobsEnterChoiceText ($Prompt + '：') -NoNewline
+    Write-JobsEnterChoiceText ($Prompt + '：') -NoNewline -Question
     $answer = [Console]::ReadLine()
     if ($null -eq $answer) { throw '输入已结束，停止操作。' }
     return $answer
-}
-
-# 回车只在输入为空时确认，左键直接返回镜像列表。
-function Confirm-JobsRunnerAndroidCreation {
-    Write-JobsEnterChoiceText '回车创建并启动；← 返回系统镜像；非空输入或 Esc 取消：' -NoNewline -Question
-    $inputLength = 0
-    while ($true) {
-        $key = [Console]::ReadKey($true)
-        switch ($key.Key) {
-            'LeftArrow' {
-                while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
-                [Console]::WriteLine(); return 'back'
-            }
-            'Escape' { [Console]::WriteLine(); return 'cancel' }
-            'Enter' {
-                [Console]::WriteLine()
-                if ($inputLength -eq 0) { return 'selected' }
-                return 'cancel'
-            }
-            'Backspace' {
-                if ($inputLength -gt 0) { $inputLength--; [Console]::Write("`b `b") }
-            }
-            default {
-                if (($key.Modifiers -band [ConsoleModifiers]::Control) -and $key.Key -in @('D', 'Z')) {
-                    [Console]::WriteLine()
-                    return 'cancel'
-                }
-                if (-not [char]::IsControl($key.KeyChar)) { $inputLength++; [Console]::Write($key.KeyChar) }
-            }
-        }
-    }
 }
 
 function Select-JobsRunnerChoice {
@@ -495,14 +464,25 @@ function Select-JobsRunnerChoice {
     for ($index = 0; $index -lt $Items.Count; $index++) { $labels += ('{0}  {1}' -f ($index + 1), $Items[$index]) }
     $header = '↑/↓ 选择；输入筛选；Enter 确认；Esc 取消'
     $arguments = @('--no-multi', '--height=80%', '--layout=reverse', '--border', ('--prompt=' + $Title + '> '))
-    if ($Back) { $header += '；← 返回上一层'; $arguments += '--expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left' }
+    if ($Back) {
+        $labels = @('← 返回上一层') + $labels
+        $arguments += @('--sync', '--bind=load:pos(2),up:up,down:down,tab:down,shift-tab:up')
+        $header += '；← 返回上一层'; $arguments += '--expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-shift-left,ctrl-alt-left,ctrl-alt-shift-left' }
     $arguments += '--header=' + $header
     $previousEncoding = $OutputEncoding
+    $previousOptions = $env:FZF_DEFAULT_OPTS
+    $previousFile = $env:FZF_DEFAULT_OPTS_FILE
     try {
+        $env:FZF_DEFAULT_OPTS = $null
+        $env:FZF_DEFAULT_OPTS_FILE = $null
         $OutputEncoding = New-Object Text.UTF8Encoding($false)
         $result = @($labels | & $fzf @arguments)
         $code = $LASTEXITCODE
-    } finally { $OutputEncoding = $previousEncoding }
+    } finally {
+        $OutputEncoding = $previousEncoding
+        $env:FZF_DEFAULT_OPTS = $previousOptions
+        $env:FZF_DEFAULT_OPTS_FILE = $previousFile
+    }
     # 即使过滤结果为空（退出码 1），也先处理显式返回键。
     if ($Back -and $result.Count -gt 0 -and $result[0] -cmatch '^(?:left|shift-left|alt-left|ctrl-left|alt-shift-left|ctrl-shift-left|ctrl-alt-left|ctrl-alt-shift-left)$') {
         if (-not [Console]::IsInputRedirected) { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } }
@@ -512,7 +492,9 @@ function Select-JobsRunnerChoice {
     if ($code -ne 0) { throw ('fzf 选择失败，退出码 ' + $code) }
     $selected = @($result | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     if ($selected.Count -ne 1 -or $selected[0] -notin $labels) { throw '选择器返回未知或空选择，未执行业务。' }
-    return [pscustomobject]@{ Kind = 'Selected'; Index = [Array]::IndexOf($labels, $selected[0]) }
+    $index = [Array]::IndexOf($labels, $selected[0])
+    if ($Back -and $index -eq 0) { return [pscustomobject]@{ Kind = 'Back'; Index = -1 } }
+    return [pscustomobject]@{ Kind = 'Selected'; Index = ($index - [int]$Back.IsPresent) }
 }
 
 function Get-JobsRunnerAvds {
@@ -555,25 +537,31 @@ function New-JobsRunnerAndroidAvd {
             Write-JobsEnterChoiceText '尚无当前宿主可用系统镜像，查询 Google 官方稳定镜像清单：https://dl.google.com/android/repository/'
             $images = @(Get-JobsAndroidImages (Invoke-JobsAndroidTool $java $tools 'sdkmanager' @(('--sdk_root=' + $Sdk), '--list', '--channel=0')) $abi)
         }
+        $step = 'model'
         while ($true) {
-            $deviceChoice = Select-JobsRunnerChoice '选择 Android 设备型号' $devices -Back
-            if ($null -eq $deviceChoice -or $deviceChoice.Kind -eq 'Back') { return $null }
-            $device = $devices[$deviceChoice.Index]
-            while ($true) {
+            if ($step -eq 'model') {
+                $deviceChoice = Select-JobsRunnerChoice '选择 Android 设备型号' $devices -Back
+                if ($null -eq $deviceChoice) { return $null }
+                if ($deviceChoice.Kind -eq 'Back') { return $deviceChoice }
+                $device = $devices[$deviceChoice.Index]
+                $step = 'image'
+            }
+            if ($step -eq 'image') {
                 $imageChoice = Select-JobsRunnerChoice '选择 Android 系统镜像' $images -Back
                 if ($null -eq $imageChoice) { return $null }
-                if ($imageChoice.Kind -eq 'Back') { break }
+                if ($imageChoice.Kind -eq 'Back') { $step = 'model'; continue }
                 $image = $images[$imageChoice.Index]
                 $avdHome = Get-JobsAndroidAvdHome
-                $name = New-JobsAndroidAvdName $device $image $Existing $avdHome
-                Write-JobsEnterChoiceText ('创建：' + $name + [Environment]::NewLine + '型号：' + $device + [Environment]::NewLine + '系统镜像：' + $image + [Environment]::NewLine + 'AVD 目标：' + $avdHome)
-                if ($image -notin $installed) { Write-JobsEnterChoiceText ('将从 Google 官方 SDK 源下载选定镜像到 ' + $Sdk + '，可能数 GB；许可证由本人确认。') -ForegroundColor Yellow }
-                $confirmation = Confirm-JobsRunnerAndroidCreation
-                if ($confirmation -eq 'back') { continue }
-                if ($confirmation -ne 'selected') { return $null }
-                break
+                $step = 'name'
             }
-            if ($imageChoice.Kind -eq 'Back') { continue }
+            $name = Read-JobsAndroidAvdName $device $image $Existing $avdHome
+            if ($null -eq $name) { $step = 'image'; continue }
+            Write-JobsEnterChoiceText "Android 模拟器创建清单`n机型：$device`n系统：$image`n模拟器名：$name" -ForegroundColor Green
+            Write-JobsEnterChoiceText "仅新增并启动，保留已有 AVD。目录：$avdHome。按 ← 返回命名。" -ForegroundColor Yellow
+            if ($image -notin $installed) { Write-JobsEnterChoiceText ('将从 Google 官方 SDK 源下载选定镜像到 ' + $Sdk + '，可能数 GB；许可证由本人确认。') -ForegroundColor Yellow }
+            $confirm = Select-JobsRunnerChoice '确认创建并启动' @("创建并启动 $name") -Back
+            if ($null -eq $confirm) { return $null }
+            if ($confirm.Kind -eq 'Back') { continue }
             if ($image -notin $installed) {
                 Invoke-JobsAndroidTool $java $tools 'sdkmanager' @(('--sdk_root=' + $Sdk), '--licenses') -Interactive
                 Invoke-JobsAndroidTool $java $tools 'sdkmanager' @(('--sdk_root=' + $Sdk), '--install', $image) -Interactive
@@ -610,6 +598,7 @@ function Start-JobsRunnerAndroid {
             if ($null -eq $choice -or $choice.Kind -eq 'Back') { return $null }
             if ($choice.Index -eq $existing.Count) { continue }
             $name = if ($choice.Index -lt $existing.Count) { $existing[$choice.Index] } else { New-JobsRunnerAndroidAvd $sdk $Project $existing }
+            if ($name -is [pscustomobject] -and $name.Kind -eq 'Back') { continue }
             break
         }
         if ($null -eq $name) { return $null }
@@ -650,8 +639,13 @@ function Select-JobsRunnerDevice {
         }
         $choices += [pscustomobject]@{ Kind = 'Reload'; Id = ''; Name = '刷新设备' }
         if ($devices.Count -eq 0) { Write-JobsEnterChoiceText '暂无可用设备；可连接手机、选择 Android 模拟器或刷新设备。' -ForegroundColor Yellow }
-        $selection = Select-JobsRunnerChoice '选择 Flutter 运行设备' @($choices | ForEach-Object { $_.Name })
+        $selection = Select-JobsRunnerChoice '选择 Flutter 运行设备' @($choices | ForEach-Object { $_.Name }) -Back
         if ($null -eq $selection) { return $null }
+        if ($selection.Kind -eq 'Back') {
+            Write-JobsEnterChoiceText '运行 Flutter 项目。选择设备后才构建，新建模拟器需先确认机型、系统和名称。' -ForegroundColor Green
+            do { $reply = Read-JobsRunnerInput '按回车继续，Ctrl+C 取消' } while ($reply.Length -ne 0)
+            continue
+        }
         $choice = $choices[$selection.Index]
         if ($choice.Kind -eq 'Device') { $script:RunnerSelectedPlatform = if ($choice.Platform -like 'windows-*') { 'windows' } elseif ($choice.Platform -like 'web*') { 'web' } else { $choice.Platform }; return $choice.Id }
         if ($choice.Kind -eq 'Android') {

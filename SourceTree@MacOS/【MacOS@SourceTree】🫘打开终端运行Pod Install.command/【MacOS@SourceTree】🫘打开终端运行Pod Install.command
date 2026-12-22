@@ -5,6 +5,86 @@
 # - 影响范围：启动 Terminal；子入口回车确认后安装依赖，可能更新 Pods、锁文件和工作区。
 # - 运行提示：Sourcetree 无交互；终端先展示自述并按回车确认，Ctrl+C 取消。
 # 仅渲染自述：标题和正文统一绿色；非彩色终端输出纯文本。
+# 菜单只为当前 Apple Terminal 会话启用配色，保留指向文件和后台的输出约定。
+jobs_st_prepare_color() {
+  # 冷启动的 Terminal 会继承启动器的环境。只把菜单设置纯文本前的原值传给它。
+  typeset -ga JOBS_ST_TERMINAL_ENV=(-u NO_COLOR -u FORCE_COLOR -u CLICOLOR -u ANSI_COLORS_DISABLED -u npm_config_color -u PLAIN_OUTPUT)
+  local color_key
+  for color_key in NO_COLOR FORCE_COLOR CLICOLOR ANSI_COLORS_DISABLED npm_config_color PLAIN_OUTPUT; do
+    [[ ${parameters[$color_key]-} != *export* ]] || JOBS_ST_TERMINAL_ENV+=("$color_key=${(P)color_key}")
+  done
+  [[ $ZSH_EVAL_CONTEXT != *:file* && -t 0 && -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]] || return 0
+  [[ "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 0
+  case "${JOBS_SOURCETREE_COLOR:-terminal}" in
+    never) export NO_COLOR=1 ;;
+    terminal)
+      [[ "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ]] || return 0
+      /usr/bin/env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 0
+      unset NO_COLOR
+      ;;
+  esac
+}
+jobs_st_prepare_color
+
+# 先创建执行会话。激活失败或回复超时均不能再开一个窗口。
+jobs_st_open_worker() {
+  local worker_path="$1" detail="" rc=0
+  detail="$(/usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/osascript - "$worker_path" 2>&1 <<'JOBS_TERMINAL_EVENT'
+on run argv
+  set launchCommand to quoted form of (item 1 of argv)
+  tell application id "com.apple.Terminal"
+    do script launchCommand
+    try
+      activate
+    end try
+  end tell
+  return ""
+end run
+JOBS_TERMINAL_EVENT
+  )" || rc=$?
+  (( rc != 0 )) && [[ -f "$worker_path" ]] || return 0
+  print -ru2 -- "🟡 Terminal 自动化退出码 $rc，$detail"
+  [[ "$detail" != *'(-1712)'* ]] || return "$rc"
+  print -ru2 -- '🔵 改用系统打开服务交给 Terminal。'
+  /usr/bin/env "${JOBS_ST_TERMINAL_ENV[@]}" /usr/bin/open -b com.apple.Terminal "$worker_path"
+}
+
+# 参数逐一转义，转交端只负责开窗。执行端先领取一次性文件，再进入原确认流程。
+jobs_st_run_terminal() {
+  local label="$1" directory worker rc=0
+  shift
+  directory="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/JobsTerminal.XXXXXXXX")" || return $?
+  worker="${directory:A}/Run.command"
+  {
+    print -r -- '#!/bin/zsh -f'
+    printf '/bin/rm -- %q || exit 1\n' "$worker"
+    printf '/bin/rmdir -- %q 2>/dev/null || :\n' "$directory"
+    print -r -- '[[ -t 0 && -t 1 ]] || { print -u2 "需要在交互终端中运行。"; exit 1; }'
+    printf '%q ' "$@"
+    print -rl -- '' 'rc=$?'
+    printf 'label=%q\n' "$label"
+    cat <<'JOBS_TERMINAL_RESULT'
+if [[ -n "${TERM:-}" && "$TERM" != dumb && "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 &&
+      "${JOBS_SOURCETREE_COLOR:-terminal}" != never &&
+      ( ${+NO_COLOR} == 0 || ( "${JOBS_SOURCETREE_COLOR:-terminal}" == terminal && "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ) ) ]]; then
+  (( rc == 0 )) && tone=32 || tone=31
+  printf '\n%s，退出码：\033[1;%sm%s\033[0m\n' "$label" "$tone" "$rc"
+else
+  printf '\n%s，退出码：%s\n' "$label" "$rc"
+fi
+exit "$rc"
+JOBS_TERMINAL_RESULT
+  } > "$worker" || rc=74
+  if (( rc == 0 )); then /bin/chmod 700 "$worker" || rc=$?; fi
+  if (( rc == 0 )); then jobs_st_open_worker "$worker" || rc=$?; fi
+  if (( rc != 0 )); then
+    /bin/rm -f -- "$worker"
+    /bin/rmdir -- "$directory" 2>/dev/null || :
+    print -ru2 -- "🔴 Terminal 未完成转交，退出码：$rc。请检查已有窗口。"
+  fi
+  return "$rc"
+}
+
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
@@ -506,6 +586,8 @@ jobs_terminal_style_bootstrap() {
        env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
         return 0
     fi
+    # Apple 终端支持 ANSI 文字颜色，跳过可能失答并吞掉按键的调色板查询。
+    [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 0
     case ${JOBS_TERMINAL_STYLE_OWNER:-} in
         ''|*[!0-9]*) ;;
         *)
@@ -842,6 +924,14 @@ jobs_prompt_tee() {
     if IFS= read -r jobs_prompt_line; then jobs_prompt_newline=1; else jobs_prompt_newline=0; [ -n "$jobs_prompt_line" ] || break; fi
     if [ "$jobs_prompt_newline" = 1 ]; then
       { printf '%s\n' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
+      # 仅给动作窗口的状态行加图标，文件仍保留上方写入的原文。
+      if [[ "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then
+        case "$jobs_prompt_line" in
+          '✔ '*|'✓ '*|'[OK] '*) print -rn -- '🟢 ' ;;
+          '⚠ '*|'[WARN] '*) print -rn -- '🟡 ' ;;
+          '✖ '*|'[ERROR] '*) print -rn -- '🔴 ' ;;
+        esac
+      fi
       printf '%s\n' "$jobs_prompt_line" | jobs_prompt_filter || return $?
     else
       { printf '%s' "$jobs_prompt_line"; printf '\001'; } | jobs_prompt_format 0 2 >> "$jobs_prompt_log" || return $?
@@ -852,6 +942,7 @@ jobs_prompt_tee() {
 # JOBS_INPUT_CHOICE_STYLE_END
 
 jobs_intro_style() {
+  if [[ "${1:-}" == title && "${IS_SOURCETREE_RUNTIME:-0}" == 1 ]]; then print -rn -- '🔵 '; fi
   setopt LOCAL_OPTIONS PIPE_FAIL
   local intro_color=0
   if [[ -t 1 ]] && jobs_prompt_color_ready; then
@@ -994,24 +1085,12 @@ resolve_terminal_pod_target() {
   POD_RUNNER="${SCRIPT_DIR:h}/【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command/【MacOS@SourceTree】🫘在Sourcetree中运行Pod Install.command"
   [[ -f "$POD_RUNNER" ]] || die "同库 Pod Install 入口缺失：$POD_RUNNER"
   /bin/zsh -n "$POD_RUNNER" || die "Pod Install 子入口语法不合法。"
-  command -v osascript >/dev/null 2>&1 || die "系统 osascript 不可用。"
 }
 # 使用 AppleScript argv 与 quoted form 安全传递包含特殊字符的路径。
 open_terminal_and_run_pod_install() {
-  if ! osascript - "$POD_RUNNER" "$TARGET_DIRECTORY" >>"$LOG_FILE" 2>&1 <<'APPLESCRIPT'
-on run argv
-  set runnerPath to item 1 of argv
-  set targetPath to item 2 of argv
-  set shellCommand to "cd " & quoted form of targetPath & " && /bin/zsh " & quoted form of runnerPath & " " & quoted form of targetPath
-  tell application "Terminal"
-    activate
-    do script shellCommand
-  end tell
-end run
-APPLESCRIPT
-  then
-    die "Terminal 启动失败；请检查自动化权限。日志：$LOG_FILE"
-  fi
+  local rc=0
+  jobs_st_run_terminal 'Pod Install 结束' /bin/zsh "$POD_RUNNER" "$TARGET_DIRECTORY" 2>&1 | /usr/bin/tee -a "$LOG_FILE" || rc=$?
+  (( rc == 0 )) || return "$rc"
   success_echo "已提交终端启动；请在新终端确认并查看安装结果。启动日志：$LOG_FILE"
 }
 # 编排确认、目标校验和终端启动。

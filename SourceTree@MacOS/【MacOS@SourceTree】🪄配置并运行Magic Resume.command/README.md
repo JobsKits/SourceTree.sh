@@ -33,6 +33,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：73（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 > 该脚本用于从 [**Sourcetree**](https://www.sourcetreeapp.com/) 一键校验、准备并运行 [**JOYCEQL/magic-resume**](https://github.com/JOYCEQL/magic-resume)。开发服务器会脱离终端在后台运行，关闭 Sourcetree 输出窗口或终端不会停止服务。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、适用场景 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->

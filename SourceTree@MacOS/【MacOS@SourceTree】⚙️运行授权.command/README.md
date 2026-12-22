@@ -22,6 +22,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：18（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 为明确选定的 `.command` 普通文件添加用户执行权限，并移除该文件已有的隔离属性。用于为 [**Sourcetree**](https://www.sourcetreeapp.com/) 动作脚本准备执行权限，不修改 Git 或安装工具链。
 
 这是独立终端工具，不挂入 Sourcetree 自定义菜单。脚本文件与既有调用能力保留，菜单安装器会排除旧配置中的此动作。

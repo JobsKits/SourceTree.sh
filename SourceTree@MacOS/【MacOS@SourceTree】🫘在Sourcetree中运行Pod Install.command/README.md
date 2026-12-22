@@ -22,6 +22,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：28（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 在明确项目目录执行 [**CocoaPods**](https://cocoapods.org/) `pod install`，兼容 [**Sourcetree**](https://www.sourcetreeapp.com/) 精简环境。默认单目录、纯净模式、`--no-repo-update`。健康 `pod` 及其 Ruby / Gem 来源直接复用；只有实际项目安装需要而工具缺失或损坏时，才沿本流程准备必要的用户工具。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行前检查 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->

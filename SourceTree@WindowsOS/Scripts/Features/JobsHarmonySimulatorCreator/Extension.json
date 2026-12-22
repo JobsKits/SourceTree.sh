@@ -1,0 +1,11 @@
+{
+  "Id": "harmony-simulator-create",
+  "Name": "JobsHarmonySimulatorCreator",
+  "Label": "🌈 新建 Harmony 模拟器",
+  "Description": "x64 Windows 桌面空白处或单选 HarmonyOS / Flutter 项目根目录；缺工具从 SDL 免登录镜像补齐，缺系统镜像由官方 Emulator 下载；回车选稳定版手机、确认许可、创建唯一实例并启动。",
+  "DirectoryOnly": true,
+  "Console": true,
+  "InfrastructureOverrides": [
+    "PackageInstaller.psm1"
+  ]
+}

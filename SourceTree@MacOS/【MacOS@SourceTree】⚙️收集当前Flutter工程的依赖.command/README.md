@@ -24,6 +24,8 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
+> 当前总行数：33（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 这是 [**Sourcetree**](https://www.sourcetreeapp.com/) 的 [**Flutter**](https://flutter.dev/) 工程动作。读取现有依赖解析，收集 Dart / Flutter 包源码、工程原生依赖和关键清单到桌面 Zip。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行方式 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -34,7 +36,7 @@
 zsh "./【MacOS@SourceTree】⚙️收集当前Flutter工程的依赖.command" "<工程目录>"
 ```
 
-`[工程路径] [-s|--select] [--pub-get|--no-pub-get]`。默认所有入口都不执行 pub get；显式 `--pub-get` 在真实终端以默认取消的键盘菜单确认刷新；跳过只取消该可选刷新并继续读取现有解析文件。Sourcetree 的 `--select`／`--pub-get` 保留原参数转交独立 Terminal，不扩大为全量收集。
+`[工程路径] [-s|--select] [--pub-get|--no-pub-get]`。默认所有入口都不执行 pub get；显式 `--pub-get` 在真实终端以键盘菜单确认刷新，按 Esc 跳过；跳过只取消该可选刷新并继续读取现有解析文件。Sourcetree 的 `--select`／`--pub-get` 保留原参数转交独立 Terminal，不扩大为全量收集。
 
 自述与确认阶段只输出到屏幕；确认后才初始化日志。非 Sourcetree 且没有交互输入时直接退出，不执行工程业务。
 

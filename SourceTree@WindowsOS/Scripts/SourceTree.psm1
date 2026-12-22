@@ -414,9 +414,36 @@ function Get-JobsFlutterSetupRelease {
     }
     return [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($dll))
 }
+# 仅为 Sourcetree 的窗口转发隔离环境。已有用户和系统配色约定仍交给独立控制台判断。
+function Start-JobsFlutterSetupFromSourceTree {
+    param([string]$Entry, [string]$Project)
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = Join-Path $PSHOME 'powershell.exe'
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $Entry, '-Target', $Project, '-Action', 'project-setup')
+    $start.Arguments = ($arguments | ForEach-Object { ConvertTo-JobsWingetNativeArgument $_ }) -join ' '
+    $environment = $start.EnvironmentVariables
+    $flags = @('NO_COLOR', 'PLAIN_OUTPUT', 'FORCE_COLOR', 'CLICOLOR', 'ANSI_COLORS_DISABLED', 'npm_config_color')
+    foreach ($name in @($environment.Keys)) {
+        if ($name -match '^(SOURCE_?TREE|IS_SOURCETREE_RUNTIME$)') {
+            [void]$environment.Remove($name)
+        } elseif ($name -in $flags -or ($name -eq 'TERM' -and $environment[$name] -eq 'dumb')) {
+            $value = [Environment]::GetEnvironmentVariable($name, 'User')
+            if ($null -eq $value) { $value = [Environment]::GetEnvironmentVariable($name, 'Machine') }
+            if ($null -eq $value) { [void]$environment.Remove($name) }
+            else { $environment[$name] = $value }
+        }
+    }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) { throw ('启动 Flutter 配置窗口失败，退出码 ' + $process.ExitCode) }
+    } finally { $process.Dispose() }
+}
 # 核对当前发布版本和启用清单后，再把工程路径作为单独实参交给同一配置面板。
 function Open-JobsFlutterSetup {
-    param([string]$Project)
+    param([string]$Project, [switch]$SourceTree)
     $runner = Import-Module (Join-Path $PSScriptRoot 'Features/JobsFlutterRunner/Scripts/Action.psm1') -Force -PassThru -DisableNameChecking
     & $runner { param($p) Assert-JobsFlutterProject $p } $Project
     $release = Get-JobsFlutterSetupRelease
@@ -436,8 +463,12 @@ function Open-JobsFlutterSetup {
         throw '当前 Flutter 右键工具未启用一键配置或发布目录失效，请在 Jobs 管理面板更新该功能。'
     }
     Write-JobsStatus "一键配置入口：$entry"
-    & $entry -Target $Project -Action 'project-setup'
-    if (-not $?) { throw '启动 Flutter 配置窗口失败。' }
+    if ($SourceTree) {
+        Start-JobsFlutterSetupFromSourceTree $entry $Project
+    } else {
+        & $entry -Target $Project -Action 'project-setup'
+        if (-not $?) { throw '启动 Flutter 配置窗口失败。' }
+    }
     Write-JobsStatus '已转交 Flutter 项目配置窗口，请在窗口中选择平台并核对执行结果。'
 }
 # 复用随包携带的 Windows 业务模块，不要求安装右键扩展。
@@ -1372,6 +1403,18 @@ function Invoke-JobsRemoteAddress {
 # 根据稳定标识执行业务，传入路径不作为代码求值。
 function Invoke-JobsSourceTreeAction {
     param([string]$Action,[string]$Target,[string]$Option,[string]$Value,[switch]$SourceTree,[string]$EntryScript,[switch]$Diagnose)
+    # 创建器负责自述与确认，不在仓库中执行任何操作。
+    if ($Action -in @('create-android-simulator', 'create-harmony-simulator')) {
+        $platform = if ($Action -eq 'create-android-simulator') { 'Android' } else { 'Harmony' }
+        $entry = 'Create' + $platform + 'Simulator.ps1'
+        $creator = Join-Path $PSScriptRoot ('Features/Jobs' + $platform + 'SimulatorCreator/Scripts/' + $entry + '/' + $entry)
+        if (-not (Test-Path -LiteralPath $creator -PathType Leaf)) { throw ('缺少模拟器创建器：' + $creator) }
+        $arguments = @()
+        if ($platform -eq 'Android') { $arguments += '-Create' }
+        & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $creator @arguments
+        if ($LASTEXITCODE -ne 0) { throw ('创建器已停止，退出码 ' + $LASTEXITCODE) }
+        return
+    }
     $script:LogFile=Join-Path ([IO.Path]::GetTempPath()) ('JobsSourceTree-'+$Action+'-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N')+'.log')
     Write-JobsStatus "动作：$Action；目标：$Target；日志：$script:LogFile"
     $dir=Resolve-JobsDirectory $Target
@@ -1382,7 +1425,7 @@ function Invoke-JobsSourceTreeAction {
         'android' { Invoke-JobsFeatureModule 'JobsFlutterPackager' $dir 'android' }
         'ohos' { Invoke-JobsFeatureModule 'JobsFlutterPackager' $dir 'ohos' }
         'pubget' { Invoke-JobsFlutterPubGet $dir }
-        'project-setup' { Open-JobsFlutterSetup $dir }
+        'project-setup' { Open-JobsFlutterSetup $dir -SourceTree:$SourceTree }
         'run' {
             $runnerPath = Join-Path $PSScriptRoot 'Features/JobsFlutterRunner/Scripts/Action.psm1'
             $runner = Import-Module $runnerPath -Force -PassThru -DisableNameChecking

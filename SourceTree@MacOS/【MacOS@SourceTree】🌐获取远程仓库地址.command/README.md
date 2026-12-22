@@ -24,15 +24,20 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-- 本自述文件对应脚本：`./【MacOS@SourceTree】🌐获取远程仓库地址.command`。
+> 当前总行数：77（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 - 脚本定位：用于 [**Sourcetree**](https://www.sourcetreeapp.com/) 自定义动作入口，获取当前 [**Git**](https://git-scm.com/) 仓库中选定的远程地址；[打开动作](../【MacOS@SourceTree】🌍打开远程仓库地址.command/README.md) 使用相同候选规则。
+
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本用途 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
+
+- 本自述文件对应脚本：`./【MacOS@SourceTree】🌐获取远程仓库地址.command`。
+
+
 - 推荐参数：在 Sourcetree 自定义动作的参数栏填写 `$REPO`。
 - 核心结果：脚本会在输出窗口打印远程名称和地址，并把原始远程地址复制到 macOS 剪贴板。
 - 安全边界：不执行 fetch、pull、push、commit，不修改 Git 配置、索引或业务文件；依赖齐全时不联网，依赖安装经终端确认才联网。
 - 依赖检查：实际执行 `git --version` 验证 Git；只有多个地址需要选择时才检查 [**fzf**](https://github.com/junegunn/fzf) 及所需选项，缺失或损坏时进入终端确认安装 / 修复分支，失败停止。
 - 日志位置：系统临时目录中的 `【MacOS@SourceTree】🌐获取远程仓库地址.log`。
-
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本用途 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 项目 | 说明 |
 |---|---|
@@ -114,7 +119,7 @@ fzf 子层 `←` 返回上一层，根层取消不复制或打开。查询仅本
 - 选择列表、终端输出和日志完整显示原始远程地址，保留用户名、查询参数和片段；复制内容与 Git 生效地址一致。
 - 剪贴板始终保留 Git 配置中的原始远程地址。
 - `pbcopy` 缺失或写入失败时明确报错，不把仅显示地址当作复制成功。
-- 验证采用临时 Git 仓库与受控剪贴板 / 浏览器命令，覆盖 URL 候选、去重、选择取消、失败传播、真实脚本寻址与终端转交路径；真实剪贴板、业务仓 Git 配置和远程内容不作为测试目标。运行入口见 [测试说明](../Tests/README.md)。
+- 验证采用临时 Git 仓库与受控剪贴板 / 浏览器命令，覆盖 URL 候选、去重、选择取消、失败传播、真实脚本寻址与终端转交路径；真实剪贴板、业务仓 Git 配置和远程内容不作为测试目标。
 
 ## <span id="jobs-toc-heading-9" data-jobs-toc="v2">五、流程图 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

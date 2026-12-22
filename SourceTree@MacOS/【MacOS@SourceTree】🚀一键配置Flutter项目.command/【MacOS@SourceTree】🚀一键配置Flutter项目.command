@@ -74,9 +74,31 @@ dispatch_setup() {
     print -rl -- "宿主 ${(q)host}" "$request"
     return 0
   fi
-  /usr/bin/open -a "$host" -u "$request" || return $?
-  print -r -- '已发送请求，请在「Flutter 项目配置」窗口选择平台并查看结果。'
+  # open 会把调用方环境传给冷启动的宿主。仅隔离菜单的纯文本设置，面板有自己的 PTY。
+  (
+    if [[ "$mode" == --sourcetree ]]; then
+      unset PLAIN_OUTPUT NO_COLOR FORCE_COLOR CLICOLOR ANSI_COLORS_DISABLED npm_config_color
+      unset IS_SOURCETREE_RUNTIME ${(k)parameters[(I)SOURCETREE*]} ${(k)parameters[(I)SOURCE_TREE*]}
+    fi
+    exec /usr/bin/open -a "$host" -u "$request"
+  ) || return $?
+  print -r -- '🟢 已发送请求，请在「Flutter 项目配置」窗口选择平台并查看结果。'
 }
+
+# 菜单只为当前 Apple Terminal 会话启用配色，保留指向文件和后台的输出约定。
+jobs_st_prepare_color() {
+  [[ $ZSH_EVAL_CONTEXT != *:file* && -t 0 && -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]] || return 0
+  [[ "${PLAIN_OUTPUT:-0}" != 1 && "${JOBS_PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 0
+  case "${JOBS_SOURCETREE_COLOR:-terminal}" in
+    never) export NO_COLOR=1 ;;
+    terminal)
+      [[ "${TERM_PROGRAM:-}" == Apple_Terminal && "${NO_COLOR:-}" == 1 ]] || return 0
+      /usr/bin/env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 0
+      unset NO_COLOR
+      ;;
+  esac
+}
+jobs_st_prepare_color
 
 main() {
   setopt LOCAL_OPTIONS NO_NOMATCH
@@ -85,7 +107,10 @@ main() {
     print -u2 -r -- '用法：一键配置Flutter项目 <工程绝对路径> [--check]'
     return 64
   fi
-  if [[ "$mode" == --check ]] || is_sourcetree_runtime; then
+  if [[ "$mode" != --check ]] && is_sourcetree_runtime; then
+    mode=--sourcetree
+  fi
+  if [[ -n "$mode" ]]; then
     export PLAIN_OUTPUT=1 NO_COLOR=1 FORCE_COLOR=0 CLICOLOR=0 ANSI_COLORS_DISABLED=1 npm_config_color=false
   else
     [[ -t 0 && -t 1 ]] || { print -u2 -r -- '请从 Sourcetree 或交互终端打开。'; return 64; }
@@ -95,8 +120,12 @@ main() {
     else
       print -r -- "$intro"
     fi
+    local prompt_text='按回车继续，Ctrl+C 取消。 '
+    if [[ -t 2 && "${TERM:-dumb}" != dumb && ${+NO_COLOR} == 0 && "${PLAIN_OUTPUT:-0}" != 1 ]]; then
+      prompt_text=$'\033[1;31m'"$prompt_text"$'\033[0m'
+    fi
     while true; do
-      IFS= read -r "answer?按回车继续，Ctrl+C 取消。 " || return 130
+  IFS= read -r "answer?$prompt_text" || return 130
       [[ -z "$answer" ]] && break
     done
   fi

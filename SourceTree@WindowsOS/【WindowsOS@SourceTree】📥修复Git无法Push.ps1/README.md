@@ -20,6 +20,8 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：60（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 > 对当前仓库的一条明确线路排障，整合双方提交后普通推送，并读回服务端提交号核验。适用 [**Windows**](https://www.microsoft.com/windows/) [**PowerShell**](https://learn.microsoft.com/powershell/) 5.1+ 和 [**Git**](https://git-scm.com/)。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与参数 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
@@ -34,7 +36,7 @@
 
 - 双击同目录 `.cmd` 也可运行；`-Target` 缺省时使用调用目录。运行先显示内置自述，回车确认，`Ctrl+C` 取消。
 - `-Remote` 是 `-Option` 的别名，接受已有远端名称；`-Branch` 是 `-Value` 的别名，接受目标分支短名，例如 `main`。显式分支可授权首次创建该远端分支。
-- 未显式指定线路时，依次读取本地分支的 `pushRemote`、`remote.pushDefault`、上游远端；仅一个远端时直接复用，多候选用 [**fzf**](https://github.com/junegunn/fzf) 选择，默认取消。缺少选择器时停止，可显式传参；不自动安装依赖。
+- 未显式指定线路时，依次读取本地分支的 `pushRemote`、`remote.pushDefault`、上游远端；仅一个远端时直接复用，多候选用 [**fzf**](https://github.com/junegunn/fzf) 选择，Esc 取消。缺少选择器时停止，可显式传参；不自动安装依赖。
 - 目标分支优先显式参数，再读当前仓库 local 的 `remote.<名称>.jobsPushBranch`、当前分支适用的精确 push refspec、上游分支，最后使用当前本地分支名。无法唯一解释的配置停止；没有显式 `-Branch` 时不创建不存在的目标分支。
 - [**Sourcetree**](https://www.sourcetreeapp.com/) 安装清单的动作 ID 为 `push-repair`，传 `-SourceTree -Target "$REPO"`；窗口只负责启动独立终端，不等待交互，结果和退出码留在终端。
 - 需携带完整 `WindowsOS` 目录。入口通过相对路径加载 [公共调度](../Scripts/SourceTree.psm1) 和 [独立修复模块](../Scripts/Features/JobsGitPushRepair/Scripts/README.md)，不依赖原电脑目录。
@@ -86,7 +88,7 @@
 - 实际修复前记录原 HEAD、分支、remote、目标分支到 Git 实际管理目录的 `jobs-push-repair/<时间>-<唯一值>.txt`，每轮追加计划提交及最终核验提交。原提交也在正常分支 reflog 中；不新建本地备份分支。
 - 自身互斥文件为 Git 管理目录的 `jobs-push-repair.lock`，正常退出/异常结束释放；进程被强制杀死后可能留下该文件，应先确认原进程已结束再备份处理。不会删除别人的锁。
 - 临时获取引用在退出时用 Git 原生命令按预期 OID 清理；记录、合并提交和冲突现场保留。脚本不自动回退合并，避免破坏已发布内容。
-- 成功返回 `0`，任何拒绝、冲突或核验失败返回非零；取消未执行业务。完整测试入口见 [隔离回归说明](../Tests/PushRepair.Tests.ps1/README.md)。
+- 成功返回 `0`，任何拒绝、冲突或核验失败返回非零；取消未执行业务。
 - 可在 MacOS 的 `pwsh` 验证模块和本地 bare remote 流程；这不代表 Windows 原生 `.cmd`、凭据管理和 Sourcetree 菜单已完成实机验收。
 
 

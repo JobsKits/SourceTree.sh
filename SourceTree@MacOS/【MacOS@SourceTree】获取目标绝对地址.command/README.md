@@ -24,14 +24,19 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-- 本自述文件对应脚本：`【MacOS@SourceTree】获取目标绝对地址.command`。
+> 当前总行数：64（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 - 脚本定位：用于 [**SourceTree**](https://www.sourcetreeapp.com/) 自定义动作入口，快速拿到当前仓库、文件或目录的物理绝对地址。
+
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本用途 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
+
+- 本自述文件对应脚本：`【MacOS@SourceTree】获取目标绝对地址.command`。
+
+
 - 推荐参数：在 [**SourceTree**](https://www.sourcetreeapp.com/) 自定义动作的参数栏填写 `"$REPO"`。
 - 核心结果：脚本会在输出窗口打印绝对地址，并同步复制到 macOS 剪贴板。
 - 安全边界：不提交、不推送、不删除、不修改 Git 索引或业务文件。
 - 日志位置：系统临时目录中的 `【MacOS@SourceTree】获取目标绝对地址.log`。
-
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、脚本用途 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 项目 | 说明 |
 |---|---|

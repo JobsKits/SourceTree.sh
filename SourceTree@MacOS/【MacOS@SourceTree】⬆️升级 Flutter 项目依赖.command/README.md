@@ -17,6 +17,8 @@
 
 ## 🔥 <span id="前言">前言</span>
 
+> 当前总行数：11（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 在 Sourcetree 选中仓库，打开「自定义操作 → ⬆️ 升级 Flutter 项目依赖」。安装参数为 `$REPO --sourcetree`。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行流程</span><!-- jobs-toc:heading-end -->
